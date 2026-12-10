@@ -30,6 +30,8 @@ export type CommandMetadata = {
     flags: FlagMetadata[];
     arguments: ArgumentMetadata[];
     hasDefault: boolean;
+    /** Names of exported function declarations other than the default export, in source order. */
+    namedExports: string[];
     /** JSDoc descriptions, keyed by function name (`"default"` for the default export). */
     descriptions: Record<string, string>;
 };
@@ -41,6 +43,7 @@ export function analyzeCommandFile(fileName: string, content: string): CommandMe
         flags: [],
         arguments: [],
         hasDefault: false,
+        namedExports: [],
         descriptions: {},
     };
 
@@ -55,6 +58,8 @@ export function analyzeCommandFile(fileName: string, content: string): CommandMe
             if (node.modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) {
                 meta.hasDefault = true;
                 functionName = "default";
+            } else {
+                meta.namedExports.push(functionName);
             }
 
             // Extract Description
