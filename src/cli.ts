@@ -4,6 +4,7 @@ import { buildCli } from "./build";
 import { findProjectDir, resolveConfig, type ResolvedConfig } from "./config";
 import { runDev } from "./dev";
 import { CrewError } from "./errors";
+import { installCli, uninstallCli } from "./install";
 import { linkCli, unlinkCli } from "./link";
 
 const program = new Command();
@@ -46,13 +47,27 @@ program
         await withProject(unlinkCli);
     });
 
+program
+    .command("install")
+    .description("Build the CLI and make the binary callable by its name")
+    .action(async () => {
+        await withProject(installCli);
+    });
+
+program
+    .command("uninstall")
+    .description("Remove what crew install installed")
+    .action(async () => {
+        await withProject(uninstallCli);
+    });
+
 program.parse(process.argv);
 
 /**
  * Runs `task` for the project around the working directory, or around `--project`.
  * Expected failures are printed and end the process.
  */
-async function withProject(task: (config: ResolvedConfig) => Promise<void>) {
+async function withProject(task: (config: ResolvedConfig) => Promise<unknown>) {
     const { project } = program.opts<{ project?: string }>();
 
     try {

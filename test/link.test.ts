@@ -80,7 +80,7 @@ describe("crew link", () => {
         for (const command of ["link", "unlink"]) {
             const { exitCode, errorOutput } = await crew(command);
             expect(exitCode).toBe(1);
-            expect(errorOutput).toContain(`${launcher} already exists and was not created by crew link.`);
+            expect(errorOutput).toContain(`${launcher} already exists and was not created by crew.`);
         }
         expect(await Bun.file(launcher).text()).toBe("#!/bin/sh\necho mine\n");
     });
