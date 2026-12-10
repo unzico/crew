@@ -13,7 +13,7 @@ function greetCli(action: Partial<CommandAction> = {}) {
         subcommands: [
             {
                 name: "greet",
-                action: { module: "greet.ts", exportName: "default", options: [], ...action },
+                action: { module: "greet.ts", options: [], ...action },
                 subcommands: [],
             },
         ],
@@ -106,20 +106,20 @@ describe("run", () => {
                     subcommands: [
                         {
                             name: "migrate",
-                            action: { module: "db/migrate.ts", exportName: "up", options: [] },
+                            action: { module: "db/migrate.ts", options: [] },
                             subcommands: [],
                         },
                     ],
                 },
             ],
         };
-        const loaders = { "db/migrate.ts": async () => ({ up: () => calls.push("up") }) };
+        const loaders = { "db/migrate.ts": async () => ({ default: () => calls.push("migrate") }) };
         await run(manifest, loaders, ["bun", "cli", "db", "migrate"]);
-        expect(calls).toEqual(["up"]);
+        expect(calls).toEqual(["migrate"]);
     });
 
-    it("rejects when the module does not export the handler", async () => {
+    it("rejects when the default export is not a function", async () => {
         const cli = greetCli({ module: "other.ts" });
-        await expect(cli.invoke("greet")).rejects.toThrow("other.ts does not export a function named default");
+        await expect(cli.invoke("greet")).rejects.toThrow("The default export of other.ts is not a function");
     });
 });

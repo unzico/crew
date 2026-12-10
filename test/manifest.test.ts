@@ -21,7 +21,6 @@ describe("createManifest", () => {
         expect(group.subcommands[0]?.name).toBe("run-migration");
         expect(group.subcommands[0]?.action).toEqual({
             module: "dbTools/runMigration.ts",
-            exportName: "default",
             argument: undefined,
             options: [],
         });
@@ -44,53 +43,29 @@ describe("createManifest", () => {
         expect(manifest.subcommands).toEqual([]);
     });
 
-    it("turns named function exports into subcommands, skipping private ones", () => {
-        const manifest = createManifest("cli", [
-            analyzed(
-                "user.ts",
-                `
-                /** Adds a user */
-                export function addUser(name: string) {}
-                export function _helper() {}
-                `,
-            ),
-        ]);
-        const user = manifest.subcommands[0]!;
-        expect(user.action).toBeUndefined();
-        expect(user.subcommands).toEqual([
-            {
-                name: "add-user",
-                description: "Adds a user",
-                action: {
-                    module: "user.ts",
-                    exportName: "addUser",
-                    argument: {
-                        name: "name",
-                        type: "string",
-                        elementType: undefined,
-                        tupleTypes: [],
-                        isRequired: true,
-                    },
-                    options: [],
-                },
-                subcommands: [],
-            },
-        ]);
-    });
-
-    it("gives each action only the options of its own function", () => {
+    it("uses only the default export and ignores other exports", () => {
         const manifest = createManifest("cli", [
             analyzed(
                 "tool.ts",
                 `
+                /** Runs the tool */
                 export default function (_: string, o: { force?: boolean }) {}
                 export function check(_: string, o: { strict?: boolean }) {}
                 `,
             ),
         ]);
-        const tool = manifest.subcommands[0]!;
-        expect(tool.action?.options.map((o) => o.name)).toEqual(["force"]);
-        expect(tool.subcommands[0]?.action?.options.map((o) => o.name)).toEqual(["strict"]);
+        expect(manifest.subcommands).toEqual([
+            {
+                name: "tool",
+                description: "Runs the tool",
+                action: {
+                    module: "tool.ts",
+                    argument: { name: "_", type: "string", elementType: undefined, tupleTypes: [], isRequired: true },
+                    options: [{ name: "force", type: "boolean", description: "" }],
+                },
+                subcommands: [],
+            },
+        ]);
     });
 });
 
@@ -110,13 +85,6 @@ describe("createManifest validation", () => {
     it("rejects names that are equal in kebab-case", () => {
         expect(build(command("tools/fooBar.ts"), command("tools/foo-bar.ts"))).toThrow(
             'The command "cli tools foo-bar" is defined twice, by tools/fooBar.ts and by tools/foo-bar.ts.',
-        );
-    });
-
-    it("rejects a named export and a file with the same name", () => {
-        const index = analyzed("db/index.ts", "export function seed() {}");
-        expect(build(index, command("db/seed.ts"))).toThrow(
-            'The command "cli db seed" is defined twice, by the export seed in db/index.ts and by db/seed.ts.',
         );
     });
 
@@ -142,5 +110,11 @@ describe("createManifest validation", () => {
 
     it("accepts letters, digits, dashes and underscores", () => {
         expect(build(command("v2/run_all.ts"), command("v2/kebab-case.ts"))).not.toThrow();
+    });
+
+    it("rejects a file without a default export", () => {
+        expect(build(analyzed("db/helpers.ts", "export function connect() {}"))).toThrow(
+            "Error: db/helpers.ts has no default export, so it is no command.",
+        );
     });
 });

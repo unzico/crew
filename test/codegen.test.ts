@@ -8,7 +8,7 @@ const manifest: CommandManifest = {
         {
             name: "greet",
             description: 'Say "hi" to \\ everyone',
-            action: { module: "greet.ts", exportName: "default", options: [] },
+            action: { module: "greet.ts", options: [] },
             subcommands: [],
         },
     ],

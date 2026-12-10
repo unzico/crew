@@ -103,22 +103,4 @@ describe("casing transformation", () => {
         expect(nestedProc.exitCode).toBe(0);
         expect(nestedOutput.trim()).toBe("kebab-case-nested");
     });
-
-    it("should transform named exports (functions) to kebab-case commands", async () => {
-        const proc1 = Bun.spawn([TEST_CLI_BIN, "mixed-exports", "pascal-func"], {
-            stdio: ["ignore", "pipe", "inherit"],
-        });
-        const out1 = await new Response(proc1.stdout).text();
-        await proc1.exited;
-        expect(proc1.exitCode).toBe(0);
-        expect(out1.trim()).toBe("PascalFunc");
-
-        const proc2 = Bun.spawn([TEST_CLI_BIN, "mixed-exports", "camel-func"], {
-            stdio: ["ignore", "pipe", "inherit"],
-        });
-        const out2 = await new Response(proc2.stdout).text();
-        await proc2.exited;
-        expect(proc2.exitCode).toBe(0);
-        expect(out2.trim()).toBe("camelFunc");
-    });
 });

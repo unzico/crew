@@ -8,12 +8,10 @@ export type ArgumentSpec = Omit<ArgumentMetadata, "functionName">;
 /** One option of a command, as declared by a property of the second parameter of its function. */
 export type OptionSpec = Omit<FlagMetadata, "functionName">;
 
-/** The exported function that runs a command, and the arguments and options it accepts. */
+/** The module whose default export runs a command, and the arguments and options it accepts. */
 export type CommandAction = {
     /** Key of the module in the loaders passed to the runtime. */
     module: string;
-    /** `"default"` or the name of a named export. */
-    exportName: string;
     argument?: ArgumentSpec;
     options: OptionSpec[];
 };
@@ -37,10 +35,11 @@ export type AnalyzedFile = {
 /**
  * Builds the command tree from the files of the base directory, in the order given:
  * directories become command groups, `index` files configure their directory's command,
- * other files become commands, and named function exports become subcommands of their file's command.
+ * and every other file becomes a command. A file's default export runs its command;
+ * other exports are ignored.
  *
- * @throws {CrewError} if two files, directories or exports define the same command,
- * or if a file or directory name is no valid command name.
+ * @throws {CrewError} if two files or directories define the same command,
+ * if a file or directory name is no valid command name, or if a file has no default export.
  */
 export function createManifest(name: string, files: AnalyzedFile[]): CommandManifest {
     const root: CommandManifest = { name, subcommands: [] };
@@ -69,8 +68,8 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
     };
 
     const setAction = (command: CommandManifest, action: CommandAction, description: string | undefined) => {
-        const source = describeSource(action);
-        if (command.action) throw conflict(command, describeSource(command.action), source);
+        const source = action.module;
+        if (command.action) throw conflict(command, command.action.module, source);
 
         command.action = action;
         command.description = description;
@@ -80,6 +79,12 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
     for (const { file, meta } of files) {
         const parts = file.replace(/\.(ts|js)$/, "").split("/");
         assertValidNames(file, parts);
+        if (!meta.hasDefault) {
+            throw new CrewError(
+                `Error: ${file} has no default export, so it is no command.\n` +
+                    'Export the command function as default, or prefix the file with "_" to exclude it.',
+            );
+        }
         const fileName = parts.pop()!;
 
         let command = root;
@@ -98,17 +103,7 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
-        if (meta.hasDefault) {
-            setAction(command, createAction(file, "default", meta), meta.descriptions["default"]);
-        }
-
-        for (const exportName of meta.namedExports) {
-            if (exportName.startsWith("_")) continue;
-
-            const action = createAction(file, exportName, meta);
-            const subcommand = addSubcommand(command, toKebabCase(exportName), describeSource(action));
-            setAction(subcommand, action, meta.descriptions[exportName]);
-        }
+        setAction(command, createAction(file, meta), meta.descriptions["default"]);
     }
 
     return root;
@@ -127,18 +122,13 @@ function assertValidNames(file: string, names: string[]) {
     }
 }
 
-function describeSource(action: CommandAction) {
-    return action.exportName === "default" ? action.module : `the export ${action.exportName} in ${action.module}`;
-}
-
-function createAction(file: string, exportName: string, meta: CommandMetadata): CommandAction {
-    const argument = meta.arguments.find((a) => a.functionName === exportName);
+function createAction(file: string, meta: CommandMetadata): CommandAction {
+    const argument = meta.arguments.find((a) => a.functionName === "default");
 
     return {
         module: file,
-        exportName,
         argument: argument && withoutFunctionName(argument),
-        options: meta.flags.filter((f) => f.functionName === exportName).map(withoutFunctionName),
+        options: meta.flags.filter((f) => f.functionName === "default").map(withoutFunctionName),
     };
 }
 
