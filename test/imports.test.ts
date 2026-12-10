@@ -17,7 +17,7 @@ describe("imports", () => {
             // install dependencies in the fixture
             Bun.spawnSync(["bun", "install"], { cwd: FIXTURE_DIR });
 
-            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "crew.entry.ts"], {
+            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], {
                 cwd: FIXTURE_DIR,
                 stdio: ["ignore", "inherit", "inherit"],
             });
@@ -47,7 +47,7 @@ describe("imports", () => {
         });
 
         it("should bundle code imported from outside base directory", async () => {
-            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "crew.entry.ts"], {
+            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], {
                 cwd: FIXTURE_DIR,
                 stdio: ["ignore", "inherit", "inherit"],
             });

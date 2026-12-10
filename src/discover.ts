@@ -1,15 +1,15 @@
 /**
- * Finds the command files in `baseDir`, as sorted paths relative to it.
+ * Finds the command files in `commandsDir`, as sorted paths relative to it.
  *
  * Skipped are files and directories whose name starts with `_` or `.`, everything inside `node_modules`,
  * and files with a second extension, such as tests (`.test.ts`), type declarations (`.d.ts`)
  * and configuration (`.config.ts`).
  */
-export async function discoverCommandFiles(baseDir: string): Promise<string[]> {
+export async function discoverCommandFiles(commandsDir: string): Promise<string[]> {
     const files: string[] = [];
     const glob = new Bun.Glob("**/*.{ts,js}");
 
-    for await (const file of glob.scan({ cwd: baseDir, dot: false })) {
+    for await (const file of glob.scan({ cwd: commandsDir, dot: false })) {
         if (isCommandFile(file)) {
             files.push(file);
         }

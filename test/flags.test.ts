@@ -13,7 +13,7 @@ describe("flag extraction", () => {
             unlinkSync(TEST_CLI_BIN);
         }
 
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", "src", "--name", "flags-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });

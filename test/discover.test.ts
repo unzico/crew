@@ -36,7 +36,7 @@ describe("discoverCommandFiles", () => {
                 "deploy.test.ts",
                 "deploy.spec.js",
                 "deploy.config.ts",
-                "crew.entry.ts",
+                "crew.config.ts",
                 ".hidden.ts",
                 ".cache/build.ts",
                 "node_modules/pkg/index.js",

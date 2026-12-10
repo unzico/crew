@@ -45,7 +45,22 @@ describe("published package", () => {
     });
 
     it("builds a working CLI", async () => {
-        await exec([join(appDir, "node_modules/.bin/crew"), "build", "--name", "app"], appDir);
+        await exec([join(appDir, "node_modules/.bin/crew"), "build"], appDir);
         expect(await exec([join(appDir, "app"), "Ada"], appDir)).toBe("Hello, Ada!\n");
+    });
+
+    it("loads a crew.config.ts that imports defineConfig from crew", async () => {
+        const configFile = join(appDir, "crew.config.ts");
+        await Bun.write(
+            configFile,
+            `import { defineConfig } from "crew";\nexport default defineConfig({ name: "configured" });\n`,
+        );
+
+        try {
+            await exec([join(appDir, "node_modules/.bin/crew"), "build"], appDir);
+            expect(await exec([join(appDir, "configured"), "Ada"], appDir)).toBe("Hello, Ada!\n");
+        } finally {
+            await rm(configFile);
+        }
     });
 });

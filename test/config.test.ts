@@ -1,43 +1,101 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, afterEach } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveConfig } from "../src/config";
+import { findProjectDir, resolveConfig } from "../src/config";
 import { CrewError } from "../src/errors";
 
-const FIXTURE_DIR = join(import.meta.dir, "fixtures/base");
-const ENTRY_FILE = "crew.entry.ts";
+let projectDir: string | undefined;
+
+/** Creates a project directory with the given files; directories end with `/`. */
+async function project(files: Record<string, string>) {
+    projectDir = await mkdtemp(join(tmpdir(), "crew-config-"));
+    for (const [path, content] of Object.entries(files)) {
+        if (path.endsWith("/")) await mkdir(join(projectDir, path), { recursive: true });
+        else await Bun.write(join(projectDir, path), content);
+    }
+    return projectDir;
+}
+
+afterEach(async () => {
+    if (projectDir) await rm(projectDir, { recursive: true, force: true });
+    projectDir = undefined;
+});
 
 describe("resolveConfig", () => {
-    it("uses defaults relative to the working directory without entry file and flags", async () => {
-        const config = await resolveConfig(undefined, {}, "/project");
-        expect(config).toEqual({ name: "cli", baseDir: "/project/src" });
+    it("uses the package name and src without a configuration file", async () => {
+        const dir = await project({ "package.json": `{ "name": "my-cli" }`, "src/": "" });
+        expect(await resolveConfig(dir)).toEqual({ name: "my-cli", projectDir: dir, commandsDir: join(dir, "src") });
     });
 
-    it("uses flags relative to the working directory", async () => {
-        const config = await resolveConfig(undefined, { name: "my-cli", baseDir: "commands" }, "/project");
-        expect(config).toEqual({ name: "my-cli", baseDir: "/project/commands" });
+    it("drops the npm scope from the package name", async () => {
+        const dir = await project({ "package.json": `{ "name": "@acme/tool" }`, "src/": "" });
+        expect((await resolveConfig(dir)).name).toBe("tool");
     });
 
-    it("keeps an absolute base directory", async () => {
-        const config = await resolveConfig(undefined, { baseDir: "/elsewhere" }, "/project");
-        expect(config.baseDir).toBe("/elsewhere");
-    });
-
-    it("reads the entry file and resolves its base directory relative to it", async () => {
-        const config = await resolveConfig(ENTRY_FILE, {}, FIXTURE_DIR);
-        expect(config).toEqual({
-            name: "test-cli",
-            baseDir: `${FIXTURE_DIR}/.`,
-            entryFile: `${FIXTURE_DIR}/${ENTRY_FILE}`,
+    it("prefers name and commands directory from crew.config.ts", async () => {
+        const dir = await project({
+            "package.json": `{ "name": "package-name" }`,
+            "crew.config.ts": `export default { name: "configured", commandsDir: "commands" };`,
+            "commands/": "",
+        });
+        expect(await resolveConfig(dir)).toEqual({
+            name: "configured",
+            projectDir: dir,
+            commandsDir: join(dir, "commands"),
         });
     });
 
-    it("rejects an entry file combined with flags", async () => {
-        const result = resolveConfig(ENTRY_FILE, { name: "other" }, FIXTURE_DIR);
-        await expect(result).rejects.toBeInstanceOf(CrewError);
+    it("works without package.json when crew.config.ts names the CLI", async () => {
+        const dir = await project({ "crew.config.ts": `export default { name: "solo" };`, "src/": "" });
+        expect((await resolveConfig(dir)).name).toBe("solo");
     });
 
-    it("rejects an entry file that cannot be loaded", async () => {
-        const result = resolveConfig("missing.ts", {}, FIXTURE_DIR);
-        await expect(result).rejects.toThrow("Error loading entry file");
+    it("rejects a project without a name", async () => {
+        const dir = await project({ "src/": "" });
+        await expect(resolveConfig(dir)).rejects.toThrow(
+            'Error: The CLI has no name. Set "name" in package.json or in crew.config.ts.',
+        );
+    });
+
+    it("rejects names that cannot be file names", async () => {
+        const dir = await project({ "crew.config.ts": `export default { name: "my cli" };`, "src/": "" });
+        await expect(resolveConfig(dir)).rejects.toThrow('Error: "my cli" is not a valid CLI name.');
+    });
+
+    it("rejects a missing commands directory", async () => {
+        const dir = await project({ "package.json": `{ "name": "my-cli" }` });
+        await expect(resolveConfig(dir)).rejects.toThrow("Error: The commands directory src does not exist.");
+    });
+
+    it("rejects a configuration that is not exported as default object", async () => {
+        const dir = await project({ "crew.config.ts": `export const name = "x";`, "src/": "" });
+        await expect(resolveConfig(dir)).rejects.toThrow("crew.config.ts must export its configuration as default");
+    });
+
+    it("rejects options of the wrong type", async () => {
+        const dir = await project({ "crew.config.ts": `export default { name: 42 };`, "src/": "" });
+        await expect(resolveConfig(dir)).rejects.toThrow('Error: "name" in crew.config.ts must be a string.');
+    });
+
+    it("reports a configuration file that cannot be loaded as CrewError", async () => {
+        const dir = await project({ "crew.config.ts": `export default {`, "src/": "" });
+        await expect(resolveConfig(dir)).rejects.toBeInstanceOf(CrewError);
+    });
+});
+
+describe("findProjectDir", () => {
+    it("returns the closest directory with package.json", async () => {
+        const dir = await project({ "package.json": "{}", "src/db/": "" });
+        expect(await findProjectDir(join(dir, "src/db"))).toBe(dir);
+    });
+
+    it("stops at a directory with crew.config.ts", async () => {
+        const dir = await project({
+            "package.json": "{}",
+            "tools/crew.config.ts": "export default {};",
+            "tools/src/": "",
+        });
+        expect(await findProjectDir(join(dir, "tools/src"))).toBe(join(dir, "tools"));
     });
 });

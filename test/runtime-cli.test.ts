@@ -27,7 +27,7 @@ describe("generated CLI", () => {
     beforeAll(async () => {
         if (existsSync(TEST_CLI_BIN)) unlinkSync(TEST_CLI_BIN);
 
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "runtime-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });

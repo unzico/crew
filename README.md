@@ -84,10 +84,11 @@ Run the build command to compile your CLI:
 bunx crew build
 ```
 
-Now you can run your new CLI:
+`crew` finds the commands in `src/` and names the binary after the `name` in your `package.json`,
+here `my-cli`. Now you can run your new CLI:
 
 ```bash
-./cli create-user "Alice" --age 30 --admin
+./my-cli create-user "Alice" --age 30 --admin
 # Output: Created user Alice!
 ```
 
@@ -98,17 +99,17 @@ Now you can run your new CLI:
 `crew` intuitively maps your `src` directory to CLI commands. Each command is one file,
 and the function it exports as `default` runs the command.
 
-- **Named Files** (`create.ts`) -> `mycli create`
-- **Directories** (`db/`) -> `mycli db ...`
-- **Index Files** (`db/index.ts`) -> `mycli db` (root command for the directory)
+- **Named Files** (`create.ts`) -> `my-cli create`
+- **Directories** (`db/`) -> `my-cli db ...`
+- **Index Files** (`db/index.ts`) -> `my-cli db` (root command for the directory)
 
 ```text
 src/
-├── index.ts          # -> mycli
-├── user.ts           # -> mycli user
+├── index.ts          # -> my-cli
+├── user.ts           # -> my-cli user
 └── db/
-    ├── index.ts      # -> mycli db
-    └── migrate.ts    # -> mycli db migrate
+    ├── index.ts      # -> my-cli db
+    └── migrate.ts    # -> my-cli db migrate
 ```
 
 #### Files that are not commands
@@ -124,6 +125,25 @@ src/
 Command names may contain letters, digits, `-` and `_`, and are converted to kebab-case (`createUser.ts` -> `create-user`).
 The build stops with an error if a name is invalid, if a command file has no default export,
 or if two files define the same command, such as `db.ts` next to a `db/` directory.
+
+### Configuration
+
+`crew` needs no configuration: it reads the commands from `src/` and names the CLI after `package.json`
+(without an npm scope, so `@acme/tool` becomes `tool`). The binary is written to the project root,
+and `crew build` works from any directory inside the project.
+
+To change these defaults, add a `crew.config.ts` to the project root:
+
+```typescript
+import { defineConfig } from "crew";
+
+export default defineConfig({
+    name: "tool", // name of the CLI and its binary
+    commandsDir: "commands", // directory of the command files, relative to the project root
+});
+```
+
+During a build, `crew` writes temporary files to `.crew/` and removes them afterwards.
 
 ### Development: Watch Mode
 
@@ -154,7 +174,7 @@ type GreetOptions = {
     name?: string;
 };
 
-// > mycli greet hello --loud --name=World
+// > my-cli greet hello --loud --name=World
 export default function (greeting: string, options: GreetOptions) {
     const name = options.name || "stranger";
 
@@ -169,7 +189,7 @@ export default function (greeting: string, options: GreetOptions) {
 Start the `watch` mode and try it out:
 
 ```bash
-$ ./cli greet hello --loud --name=World
+$ ./my-cli greet hello --loud --name=World
 HELLO WORLD!
 ```
 
@@ -178,8 +198,8 @@ HELLO WORLD!
 `crew` automatically generates the help menu from your JSDoc comments:
 
 ```bash
-$ ./cli greet --help
-Usage: cli greet [options] <greeting>
+$ ./my-cli greet --help
+Usage: my-cli greet [options] <greeting>
 
 Options:
   --loud            Shout the greeting
@@ -192,12 +212,12 @@ Options:
 If a command throws, the CLI prints the error message and exits with code `1`:
 
 ```bash
-$ ./cli deploy
+$ ./my-cli deploy
 error: Could not reach the server
 ```
 
 Set `CREW_DEBUG` to also print the stack trace:
 
 ```bash
-CREW_DEBUG=1 ./cli deploy
+CREW_DEBUG=1 ./my-cli deploy
 ```

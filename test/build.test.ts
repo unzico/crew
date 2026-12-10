@@ -1,103 +1,81 @@
-import { describe, it, expect, afterAll, beforeAll } from "bun:test";
+import { describe, it, expect, afterAll } from "bun:test";
 import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
-const FIXTURE_DIR = join(import.meta.dir, "fixtures/base");
 const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
-const TEST_CLI_BIN = join(FIXTURE_DIR, "test-cli");
+
+async function crewBuild(cwd: string) {
+    const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], { cwd, stdio: ["ignore", "ignore", "pipe"] });
+    const errorOutput = await new Response(proc.stderr).text();
+    await proc.exited;
+    return { exitCode: proc.exitCode, errorOutput };
+}
+
+async function run(binary: string, ...args: string[]) {
+    const proc = Bun.spawn([binary, ...args], { stdio: ["ignore", "pipe", "inherit"] });
+    const output = await new Response(proc.stdout).text();
+    await proc.exited;
+    return { exitCode: proc.exitCode, output };
+}
 
 describe("build command", () => {
-    const ENTRY_FILE = "crew.entry.ts";
+    const binaries: string[] = [];
 
     afterAll(() => {
-        if (existsSync(TEST_CLI_BIN)) {
-            unlinkSync(TEST_CLI_BIN);
+        for (const binary of binaries) {
+            if (existsSync(binary)) unlinkSync(binary);
         }
     });
 
-    it("should build a CLI using an entry file", async () => {
-        // We run it with CWD set to the fixture dir so strictly relative paths in entry file work as expected
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", ENTRY_FILE], {
-            cwd: FIXTURE_DIR,
-            stdio: ["ignore", "inherit", "inherit"],
-        });
+    it("should build a CLI configured by crew.config.ts", async () => {
+        const fixtureDir = join(import.meta.dir, "fixtures/base");
+        const binary = join(fixtureDir, "test-cli");
+        binaries.push(binary);
 
-        await proc.exited;
+        expect((await crewBuild(fixtureDir)).exitCode).toBe(0);
 
-        expect(proc.exitCode).toBe(0);
-        expect(existsSync(TEST_CLI_BIN)).toBe(true);
-
-        const binProc = Bun.spawn([TEST_CLI_BIN, "Universe"], {
-            stdio: ["ignore", "pipe", "inherit"],
-        });
-
-        const output = await new Response(binProc.stdout).text();
-        await binProc.exited;
-
-        expect(binProc.exitCode).toBe(0);
+        const { exitCode, output } = await run(binary, "Universe");
+        expect(exitCode).toBe(0);
         expect(output.trim()).toBe("Hello, Universe!");
 
-        const helpProc = Bun.spawn([TEST_CLI_BIN, "--help"], { stdio: ["ignore", "pipe", "inherit"] });
-        const help = await new Response(helpProc.stdout).text();
-        await helpProc.exited;
-
-        expect(help).not.toContain("crew.entry");
+        // The configuration file lives in the commands directory here, but is no command.
+        expect((await run(binary, "--help")).output).not.toContain("crew.config");
     });
 
-    it("should build a CLI using flags", async () => {
-        // We run it with CWD set to the fixture dir so strictly relative paths in entry file work as expected
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "test-cli"], {
-            cwd: FIXTURE_DIR,
-            stdio: ["ignore", "inherit", "inherit"],
-        });
+    it("should name the CLI after package.json and read commands from src without configuration", async () => {
+        const fixtureDir = join(import.meta.dir, "fixtures/zero-config");
+        const binary = join(fixtureDir, "zero-cli");
+        binaries.push(binary);
 
-        await proc.exited;
+        expect((await crewBuild(fixtureDir)).exitCode).toBe(0);
 
-        expect(proc.exitCode).toBe(0);
-        expect(existsSync(TEST_CLI_BIN)).toBe(true);
-
-        const binProc = Bun.spawn([TEST_CLI_BIN, "Universe"], {
-            stdio: ["ignore", "pipe", "inherit"],
-        });
-
-        const output = await new Response(binProc.stdout).text();
-        await binProc.exited;
-
-        expect(binProc.exitCode).toBe(0);
-        expect(output.trim()).toBe("Hello, Universe!");
-    });
-
-    it("should not accept both entry file and flags", async () => {
-        // We run it with CWD set to the fixture dir so strictly relative paths in entry file work as expected
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", ENTRY_FILE, "--baseDir", ".", "--name", "test-cli"], {
-            cwd: FIXTURE_DIR,
-            stdio: ["ignore", "ignore", "pipe"],
-        });
-
-        const output = await new Response(proc.stderr).text();
-        await proc.exited;
-
-        expect(proc.exitCode).toBe(1);
-        expect(output.trim()).toBe(
-            "Error: Cannot use flags (--baseDir, --name) when an entry file is provided.\nPlease either configure via the entry file OR use flags directly.",
-        );
+        const { exitCode, output } = await run(binary, "Ada");
+        expect(exitCode).toBe(0);
+        expect(output).toBe("Hello, Ada!\n");
     });
 
     it("should stop with a clear message when two files define the same command", async () => {
-        const conflictDir = join(import.meta.dir, "fixtures/conflict");
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "conflict-cli"], {
-            cwd: conflictDir,
-            stdio: ["ignore", "ignore", "pipe"],
-        });
+        const fixtureDir = join(import.meta.dir, "fixtures/conflict");
+        const { exitCode, errorOutput } = await crewBuild(fixtureDir);
 
-        const output = await new Response(proc.stderr).text();
-        await proc.exited;
-
-        expect(proc.exitCode).toBe(1);
-        expect(output).toBe(
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toBe(
             'Error: The command "conflict-cli db" is defined twice, by db.ts and by the directory db/.\n' +
                 'Rename one of them, or prefix it with "_" to exclude it.\n',
         );
-        expect(existsSync(join(conflictDir, "conflict-cli"))).toBe(false);
+        expect(existsSync(join(fixtureDir, "conflict-cli"))).toBe(false);
+    });
+
+    it("should find the project root from a subdirectory and clean up its temporary files", async () => {
+        const fixtureDir = join(import.meta.dir, "fixtures/zero-config");
+        const binary = join(fixtureDir, "zero-cli");
+        binaries.push(binary);
+        if (existsSync(binary)) unlinkSync(binary);
+
+        expect((await crewBuild(join(fixtureDir, "src"))).exitCode).toBe(0);
+
+        expect(existsSync(binary)).toBe(true);
+        expect(existsSync(join(fixtureDir, "src/zero-cli"))).toBe(false);
+        expect(existsSync(join(fixtureDir, ".crew"))).toBe(false);
     });
 });
