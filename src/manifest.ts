@@ -8,8 +8,12 @@ export type ArgumentSpec = ArgumentMetadata;
 /** One option of a command, as declared by a property of the second parameter of its function. */
 export type OptionSpec = OptionMetadata;
 
-/** The module whose default export runs a command, and the arguments and options it accepts. */
-export type CommandAction = {
+/** What runs a command. */
+export type CommandAction = FunctionAction;
+
+/** A module whose default export runs the command, and the arguments and options it accepts. */
+export type FunctionAction = {
+    kind: "function";
     /** Key of the module in the loaders passed to the runtime. */
     module: string;
     argument?: ArgumentSpec;
@@ -103,7 +107,11 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
-        setAction(command, { module: file, argument: meta.argument, options: meta.options }, meta.description);
+        setAction(
+            command,
+            { kind: "function", module: file, argument: meta.argument, options: meta.options },
+            meta.description,
+        );
     }
 
     return root;

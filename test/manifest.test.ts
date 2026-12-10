@@ -20,6 +20,7 @@ describe("createManifest", () => {
         expect(group.action).toBeUndefined();
         expect(group.subcommands[0]?.name).toBe("run-migration");
         expect(group.subcommands[0]?.action).toEqual({
+            kind: "function",
             module: "dbTools/runMigration.ts",
             argument: undefined,
             options: [],
@@ -59,6 +60,7 @@ describe("createManifest", () => {
                 name: "tool",
                 description: "Runs the tool",
                 action: {
+                    kind: "function",
                     module: "tool.ts",
                     argument: { name: "_", type: "string", elementType: undefined, tupleTypes: [], isRequired: true },
                     options: [{ name: "force", type: "boolean", description: "" }],

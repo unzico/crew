@@ -13,7 +13,7 @@ function greetCli(action: Partial<CommandAction> = {}) {
         subcommands: [
             {
                 name: "greet",
-                action: { module: "greet.ts", options: [], ...action },
+                action: { kind: "function", module: "greet.ts", options: [], ...action },
                 subcommands: [],
             },
         ],
@@ -106,7 +106,7 @@ describe("run", () => {
                     subcommands: [
                         {
                             name: "migrate",
-                            action: { module: "db/migrate.ts", options: [] },
+                            action: { kind: "function", module: "db/migrate.ts", options: [] },
                             subcommands: [],
                         },
                     ],
