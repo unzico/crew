@@ -1,11 +1,9 @@
 #!/usr/bin/env bun
 import { Command } from "commander";
 import { watch } from "node:fs";
-import { unlink } from "node:fs/promises";
-import { resolveConfig, type ResolvedConfig } from "./config";
+import { buildCli } from "./build";
+import { resolveConfig, type BuildFlags } from "./config";
 import { CrewError } from "./errors";
-import { analyzeCommandFile } from "./analyze";
-import { discoverCommandFiles } from "./discover";
 
 const program = new Command();
 
@@ -16,8 +14,8 @@ program
     .description("Build the CLI into a standalone executable")
     .option("--baseDir <path>", "Base directory for source files")
     .option("--name <name>", "Name of the output CLI")
-    .action(async (entryVal: string | undefined, options: { baseDir?: string; name?: string }) => {
-        await buildCLI(entryVal, options);
+    .action(async (entryVal: string | undefined, options: BuildFlags) => {
+        await runBuild(entryVal, options);
     });
 
 program
@@ -25,9 +23,9 @@ program
     .description("Watch for changes and rebuild the CLI")
     .option("--baseDir <path>", "Base directory for source files")
     .option("--name <name>", "Name of the output CLI")
-    .action(async (globPattern: string, entryVal: string | undefined, options: { baseDir?: string; name?: string }) => {
+    .action(async (globPattern: string, entryVal: string | undefined, options: BuildFlags) => {
         // Initial build
-        await buildCLI(entryVal, options);
+        await runBuild(entryVal, options);
 
         console.log(`\nWatching for changes matching: ${globPattern}`);
         console.log("Press Ctrl+C to stop.\n");
@@ -47,7 +45,7 @@ program
             isBuilding = true;
             console.log("Change detected, rebuilding...");
             try {
-                await buildCLI(entryVal, options);
+                await runBuild(entryVal, options);
             } catch (e) {
                 console.error("Build failed:", e);
             } finally {
@@ -79,292 +77,19 @@ program
 
 program.parse(process.argv);
 
-async function buildCLI(entryVal: string | undefined, options: { baseDir?: string; name?: string }) {
+/** Resolves the configuration and builds; expected failures are printed and end the process. */
+async function runBuild(entry: string | undefined, flags: BuildFlags) {
     const cwd = process.cwd();
-    let config: ResolvedConfig;
 
     try {
-        config = await resolveConfig(entryVal, options, cwd);
+        const config = await resolveConfig(entry, flags, cwd);
+        await buildCli(config, cwd);
     } catch (e) {
         if (!(e instanceof CrewError)) throw e;
         console.error(e.message);
         if (e.cause) console.error(e.cause);
         process.exit(1);
     }
-
-    const { baseDir } = config;
-
-    let files: string[] = [];
-
-    try {
-        files = await discoverCommandFiles(baseDir);
-    } catch (e) {
-        console.error(`Error searching for files in ${baseDir}:`);
-        console.error(e);
-        process.exit(1);
-    }
-
-    if (files.length === 0) {
-        console.warn(`Warning: No source files found in ${baseDir}`);
-    }
-
-    // --- Code Generation ---
-    const importStatements: string[] = [`import { Command } from "commander";`];
-    const setupStatements: string[] = [`const program = new Command();`, `program.name("${config.name || "cli"}");`];
-
-    // Helper to track which command variables exist
-    // Map<LogicalPath, VariableName>
-    // Root is "" -> "program"
-    const commandVars = new Map<string, string>();
-    commandVars.set("", "program");
-
-    let varCounter = 0;
-    const nextVar = () => `cmd_${++varCounter}`;
-
-    // FILE COUNTER for uniqueness of file metadata variables
-    let fileCounter = 0;
-
-    for (const file of files) {
-        fileCounter++; // Increment file counter for each file
-        const cleanPath = file.replace(/\.(ts|js)$/, ""); // remove extension
-        const parts = cleanPath.split("/");
-        const isIndex = parts[parts.length - 1] === "index";
-        const dirParts = isIndex ? parts.slice(0, -1) : parts.slice(0, -1);
-        let currentPath = "";
-        let parentVar = "program";
-
-        // Create structure for directories
-        for (const part of dirParts) {
-            const parentPath = currentPath;
-            currentPath = currentPath ? `${currentPath}/${part}` : part;
-
-            if (!commandVars.has(currentPath)) {
-                const newVar = nextVar();
-                commandVars.set(currentPath, newVar);
-                const cmdName = toKebabCase(part);
-                setupStatements.push(`const ${newVar} = ${commandVars.get(parentPath)}.command("${cmdName}");`);
-            }
-            parentVar = commandVars.get(currentPath)!;
-        }
-
-        const fullPath = `${baseDir}/${file}`;
-        const fileVar = `mod_${fileCounter}_${cleanPath.replace(/[^a-zA-Z0-9]/g, "_")}`;
-        const fileContent = await Bun.file(fullPath).text();
-        const meta = analyzeCommandFile(fullPath, fileContent);
-
-        importStatements.push(`import * as ${fileVar} from "${fullPath}";`);
-
-        // Determine which command variable this file configures
-        let targetVar: string;
-        if (isIndex) {
-            // It configures the directory's command (which might just have been created or exists)
-            // If root index.ts
-            if (dirParts.length === 0) {
-                targetVar = "program";
-            } else {
-                targetVar = commandVars.get(dirParts.join("/"))!;
-            }
-        } else {
-            // It's a leaf command file (e.g. "migrate.ts" inside "db")
-            // We need to create a new command for it
-            const name = parts[parts.length - 1];
-            const cmdName = toKebabCase(name || "");
-
-            // Parent is the directory command
-            const parentPath = dirParts.join("/");
-            const pVar = commandVars.get(parentPath)!;
-
-            targetVar = nextVar();
-            setupStatements.push(`const ${targetVar} = ${pVar}.command("${cmdName}");`);
-        }
-
-        // Now apply the module to the targetVar command
-        // 1. Default export (action)
-        if (meta.hasDefault) {
-            if (meta.descriptions["default"]) {
-                setupStatements.push(`${targetVar}.description(${JSON.stringify(meta.descriptions["default"])});`);
-            }
-
-            const defaultArgs = meta.arguments.find((a) => a.functionName === "default");
-
-            // Configure argument
-            if (defaultArgs && defaultArgs.type !== "array") {
-                // Single argument mode
-                const argName = defaultArgs.name;
-                const argDef = defaultArgs.isRequired ? `<${argName}>` : `[${argName}]`;
-                setupStatements.push(`${targetVar}.argument("${argDef}");`);
-            } else {
-                // Array/Rest mode (default behavior)
-                setupStatements.push(`${targetVar}.argument("[args...]");`);
-            }
-
-            setupStatements.push(`
-${targetVar}.action(async (args, options, command) => {
-    let parsedArgs = args;
-    // Coercion logic for single argument
-    const argMeta = meta_${fileCounter}.arguments.find(a => a.functionName === "default");
-    if (argMeta && argMeta.type !== "array") {
-         if (argMeta.type === "number") {
-             parsedArgs = Number(args);
-         } else if (argMeta.type === "boolean") {
-             parsedArgs = (args === "true" || args === "1" || args === "on");
-         }
-    }
-    
-    // Coercion logic for flags
-    const flagMeta = meta_${fileCounter}.flags.filter(f => f.functionName === "default");
-    for (const flag of flagMeta) {
-         if (flag.type === "number" && options[flag.name] !== undefined) {
-             options[flag.name] = Number(options[flag.name]);
-         }
-    }
-    await ${fileVar}.default.call({ options }, parsedArgs, options);
-});
-`);
-        }
-
-        // 2. Flags from default export
-        // We need to find flags for "default"
-        // We need to find flags for "default"
-        const defaultFlags = meta.flags.filter((f) => f.functionName === "default" || f.functionName === "undefined");
-        for (const flag of defaultFlags) {
-            const flagName = toKebabCase(flag.name);
-            const desc = flag.description || "";
-            if (flag.type === "boolean") {
-                setupStatements.push(`${targetVar}.option("--${flagName}", "${desc}");`);
-            } else {
-                setupStatements.push(`${targetVar}.option("--${flagName} <value>", "${desc}");`);
-            }
-        }
-
-        setupStatements.push(`
-const meta_${fileCounter} = ${JSON.stringify(meta)};
-for (const [key, val] of Object.entries(${fileVar})) {
-if (key === "default" || key.startsWith("_")) continue;
-if (typeof val === "function") {
-            const k = key.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-
-            let subCmd;
-            try { subCmd = ${targetVar}.commands.find(c => c.name() === k); } catch (e) { }
-            if (!subCmd) subCmd = ${targetVar}.command(k);
-
-            // Set description if available
-            if (meta_${fileCounter}.descriptions[key]) {
-                subCmd.description(meta_${fileCounter}.descriptions[key]);
-            }
-
-            const argMeta = meta_${fileCounter}.arguments.find(a => a.functionName === key);
-            if (argMeta && argMeta.type !== "array" && argMeta.type !== "tuple") {
-                 const argDef = argMeta.isRequired ? "<" + argMeta.name + ">" : "[" + argMeta.name + "]";
-                 subCmd.argument(argDef);
-            } else {
-                 subCmd.argument("[args...]");
-            }
-
-            const flags = meta_${fileCounter}.flags.filter(f => f.functionName === key);
-            for (const flag of flags) {
-                const flagName = flag.name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-                if (flag.type === "boolean") subCmd.option("--" + flagName, flag.description);
-                else subCmd.option("--" + flagName + " <value>", flag.description);
-            }
-
-            subCmd.action(async (args, options) => {
-                let parsedArgs = args;
-                 if (argMeta) {
-                    if (argMeta.type === "array" && argMeta.elementType) {
-                        if (argMeta.elementType === "number") {
-                            parsedArgs = args.map((a: string) => Number(a));
-                        } else if (argMeta.elementType === "boolean") {
-                            parsedArgs = args.map((a: string) => (a === "true" || a === "1" || a === "on"));
-                        }
-                    } else if (argMeta.type === "tuple" && argMeta.tupleTypes) {
-                        parsedArgs = args.map((a: string, i: number) => {
-                            const type = argMeta.tupleTypes[i] || "string";
-                            if (type === "number") return Number(a);
-                            if (type === "boolean") return (a === "true" || a === "1" || a === "on");
-                            return a;
-                        });
-                    } else if (argMeta.type !== "array" && argMeta.type !== "tuple") {
-                         if (argMeta.type === "number") {
-                             parsedArgs = Number(args);
-                         } else if (argMeta.type === "boolean") {
-                             parsedArgs = (args === "true" || args === "1" || args === "on" || args === "true");
-                         }
-                    }
-                }
-
-                // Coerce flags
-                const flagMeta = meta_${fileCounter}.flags.filter(f => f.functionName === key);
-                for (const flag of flagMeta) {
-                     if (flag.type === "number" && options[flag.name] !== undefined) {
-                         options[flag.name] = Number(options[flag.name]);
-                     }
-                }
-                await val.call({ options }, parsedArgs, options);
-            });
-        }
-    }
-    `);
-    }
-
-    setupStatements.push(`program.parse(process.argv); `);
-
-    const generatedCode = `
-${importStatements.join("\n")}
-
-${setupStatements.join("\n")}
-    `;
-
-    const uniqueId = Math.random().toString(36).substring(2, 8);
-    const tempFile = `${cwd}/.fli-entry-${uniqueId}.ts`;
-    await Bun.write(tempFile, generatedCode);
-
-    try {
-        const proc = Bun.spawn(["bun", "build", tempFile, "--compile", "--outfile", config.name || "cli"], {
-            stdio: ["inherit", "inherit", "inherit"],
-        });
-        await proc.exited;
-
-        if (proc.exitCode === 0) {
-            await signBinary(config.name || "cli");
-            console.log(`Successfully built ${config.name || "cli"}`);
-        } else {
-            console.error(`Build failed with code ${proc.exitCode}`);
-            throw new Error(`Build process exited with code ${proc.exitCode}`);
-        }
-    } catch (e) {
-        throw e;
-    } finally {
-        try {
-            // Use unlink to remove the temporary file.
-            // Simpler and more reliable than spawning a process
-            await unlink(tempFile);
-        } catch (e) {
-            // Ignore error if file doesn't exist
-        }
-    }
-}
-
-/**
- * Re-signs the binary with an ad-hoc signature on macOS.
- * Recent macOS versions kill binaries that only carry the linker signature `bun build --compile` produces.
- */
-async function signBinary(binaryPath: string) {
-    if (process.platform !== "darwin") return;
-
-    const proc = Bun.spawn(["codesign", "--force", "--sign", "-", binaryPath], {
-        stdio: ["ignore", "ignore", "pipe"],
-    });
-    const stderr = await new Response(proc.stderr).text();
-    await proc.exited;
-
-    if (proc.exitCode !== 0) {
-        throw new Error(`Signing ${binaryPath} failed: ${stderr.trim()}`);
-    }
-}
-
-function toKebabCase(str: string) {
-    return str.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 }
 
 function debounce(func: Function, wait: number) {
