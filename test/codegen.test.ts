@@ -1,42 +1,39 @@
 import { describe, it, expect } from "bun:test";
-import { analyzeCommandFile } from "../src/analyze";
-import { generateEntry, type CommandFile } from "../src/codegen";
+import { generateEntry } from "../src/codegen";
+import type { CommandManifest } from "../src/manifest";
 
-const commandFile = (file: string, content: string): CommandFile => {
-    const fullPath = `/project/src/${file}`;
-    return { file, fullPath, meta: analyzeCommandFile(fullPath, content) };
+const manifest: CommandManifest = {
+    name: "cli",
+    subcommands: [
+        {
+            name: "greet",
+            description: 'Say "hi" to \\ everyone',
+            action: { module: "greet.ts", exportName: "default", options: [] },
+            subcommands: [],
+        },
+    ],
 };
 
 describe("generateEntry", () => {
-    it("names the program", () => {
-        const code = generateEntry("my-cli", []);
-        expect(code).toContain(`program.name("my-cli");`);
-        expect(code).toContain("program.parse(process.argv);");
+    const code = generateEntry(manifest, { "greet.ts": "/project/src/greet.ts" }, "/crew/dist/runtime.js");
+
+    it("imports the runtime", () => {
+        expect(code).toContain(`import { run } from "/crew/dist/runtime.js";`);
     });
 
-    it("imports every command file by its absolute path", () => {
-        const code = generateEntry("cli", [commandFile("greet.ts", "export default function () {}")]);
-        expect(code).toContain(`from "/project/src/greet.ts";`);
+    it("loads each module with a dynamic import of a literal path", () => {
+        expect(code).toContain(`"greet.ts": () => import("/project/src/greet.ts"),`);
+        expect(code).not.toContain(`import * as`);
     });
 
-    it("registers directories and files as kebab-case commands", () => {
-        const code = generateEntry("cli", [commandFile("dbTools/runMigration.ts", "export default function () {}")]);
-        expect(code).toContain(`program.command("db-tools");`);
-        expect(code).toContain(`.command("run-migration");`);
+    it("embeds the manifest so that it evaluates to the same data", async () => {
+        const start = code.indexOf("const manifest = ") + "const manifest = ".length;
+        const json = code.slice(start, code.indexOf(";\n", start));
+        expect(JSON.parse(json)).toEqual(manifest);
     });
 
-    it("lets index files configure their directory command", () => {
-        const code = generateEntry("cli", [
-            commandFile("db/index.ts", "/** Database tools */ export default function () {}"),
-        ]);
-        expect(code).toContain(`cmd_1.description("Database tools");`);
-    });
-
-    it("registers options with a value placeholder unless they are boolean", () => {
-        const code = generateEntry("cli", [
-            commandFile("greet.ts", "export default function (_: string, o: { loud?: boolean; name?: string }) {}"),
-        ]);
-        expect(code).toContain(`.option("--loud", "");`);
-        expect(code).toContain(`.option("--name <value>", "");`);
+    it("is valid TypeScript even with quotes in descriptions", () => {
+        const transpiler = new Bun.Transpiler({ loader: "ts" });
+        expect(() => transpiler.transformSync(code)).not.toThrow();
     });
 });
