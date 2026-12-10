@@ -7,7 +7,11 @@ import { CrewError } from "./errors";
 
 const program = new Command();
 
-program.name("crew").description("Build tool for crew applications").enablePositionalOptions();
+program
+    .name("crew")
+    .description("Build tool for crew applications")
+    .option("--project <dir>", "use the project in <dir> instead of the current one")
+    .enablePositionalOptions();
 
 program
     .command("dev")
@@ -29,10 +33,15 @@ program
 
 program.parse(process.argv);
 
-/** Runs `task` for the project around the working directory; expected failures are printed and end the process. */
+/**
+ * Runs `task` for the project around the working directory, or around `--project`.
+ * Expected failures are printed and end the process.
+ */
 async function withProject(task: (config: ResolvedConfig) => Promise<void>) {
+    const { project } = program.opts<{ project?: string }>();
+
     try {
-        await task(await resolveConfig(await findProjectDir(process.cwd())));
+        await task(await resolveConfig(await findProjectDir(project ?? process.cwd())));
     } catch (e) {
         if (!(e instanceof CrewError)) throw e;
         console.error(e.message);
