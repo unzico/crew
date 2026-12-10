@@ -30,8 +30,9 @@ In this guide, we'll build a simple CLI to manage users in a SQLite database.
 mkdir my-cli && cd my-cli
 bun init -y
 bun add crew -D
-bun add commander # crew depends on commander
 ```
+
+`crew` is the only package you need: it brings everything it uses to analyze and run your commands.
 
 ### 2. Create your command
 
