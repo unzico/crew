@@ -11,9 +11,9 @@ export type ModuleLoaders = Record<string, () => Promise<Record<string, unknown>
  * as a single `error:` line on stderr with exit code 1, like commander's own usage errors.
  * With the environment variable `CREW_DEBUG` set, the stack trace follows.
  */
-export async function main(manifest: CommandManifest, loaders: ModuleLoaders) {
+export async function main(manifest: CommandManifest, loaders: ModuleLoaders, argv: string[] = process.argv) {
     try {
-        await run(manifest, loaders);
+        await run(manifest, loaders, argv);
     } catch (error) {
         console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
         if (process.env.CREW_DEBUG && error instanceof Error && error.stack) {
