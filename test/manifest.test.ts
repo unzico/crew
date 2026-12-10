@@ -113,4 +113,10 @@ describe("createManifest validation", () => {
     it("accepts letters, digits, dashes and underscores", () => {
         expect(build(command("v2/run_all.ts"), command("v2/kebab-case.ts"))).not.toThrow();
     });
+
+    it("rejects a file without a default export", () => {
+        expect(build(analyzed("db/helpers.ts", "export function connect() {}"))).toThrow(
+            "Error: db/helpers.ts has no default export, so it is no command.",
+        );
+    });
 });

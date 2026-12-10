@@ -41,7 +41,7 @@ export type AnalyzedFile = {
  * other exports are ignored.
  *
  * @throws {CrewError} if two files or directories define the same command,
- * or if a file or directory name is no valid command name.
+ * if a file or directory name is no valid command name, or if a file has no default export.
  */
 export function createManifest(name: string, files: AnalyzedFile[]): CommandManifest {
     const root: CommandManifest = { name, subcommands: [] };
@@ -81,6 +81,12 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
     for (const { file, meta } of files) {
         const parts = file.replace(/\.(ts|js)$/, "").split("/");
         assertValidNames(file, parts);
+        if (!meta.hasDefault) {
+            throw new CrewError(
+                `Error: ${file} has no default export, so it is no command.\n` +
+                    'Export the command function as default, or prefix the file with "_" to exclude it.',
+            );
+        }
         const fileName = parts.pop()!;
 
         let command = root;
@@ -99,9 +105,7 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
-        if (meta.hasDefault) {
-            setAction(command, createAction(file, "default", meta), meta.descriptions["default"]);
-        }
+        setAction(command, createAction(file, "default", meta), meta.descriptions["default"]);
     }
 
     return root;
