@@ -1,23 +1,11 @@
 import { mkdir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { analyzeCommandFiles, type CommandMetadata } from "./analyze";
 import { generateEntry } from "./codegen";
 import type { ResolvedConfig } from "./config";
-import { discoverCommandFiles } from "./discover";
-import { CrewError } from "./errors";
-import { createManifest } from "./manifest";
+import { readCliSource } from "./project";
 
 /** The runtime every generated CLI runs on: `src/runtime.ts`, or `dist/runtime.js` once crew is built. */
 const RUNTIME_PATH = Bun.resolveSync("./runtime", import.meta.dir);
-
-/** A command file in the commands directory, with the metadata read from it. */
-type CommandFile = {
-    /** Path relative to the commands directory, e.g. `db/migrate.ts`. */
-    file: string;
-    /** Absolute path. */
-    fullPath: string;
-    meta: CommandMetadata;
-};
 
 /** Directory in the project root for files that only exist during a build. */
 const TEMP_DIR = ".crew";
@@ -27,10 +15,8 @@ const TEMP_DIR = ".crew";
  * in the project root. The generated entry file only exists in `.crew/` while the build runs.
  */
 export async function buildCli(config: ResolvedConfig) {
-    const { commandsDir, name, projectDir } = config;
-    const commandFiles = await readCommandFiles(commandsDir);
-    const manifest = createManifest(name, commandFiles);
-    const modules = Object.fromEntries(commandFiles.map(({ file, fullPath }) => [file, fullPath]));
+    const { name, projectDir } = config;
+    const { manifest, modules } = await readCliSource(config);
     const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
 
     const tempDir = join(projectDir, TEMP_DIR);
@@ -57,25 +43,6 @@ export async function buildCli(config: ResolvedConfig) {
         await unlink(tempFile).catch(() => {});
         await rmdir(tempDir).catch(() => {});
     }
-}
-
-async function readCommandFiles(commandsDir: string): Promise<CommandFile[]> {
-    let files: string[];
-
-    try {
-        files = await discoverCommandFiles(commandsDir);
-    } catch (e) {
-        throw new CrewError(`Error searching for files in ${commandsDir}:`, { cause: e });
-    }
-
-    if (files.length === 0) {
-        console.warn(`Warning: No source files found in ${commandsDir}`);
-    }
-
-    const fullPaths = files.map((file) => `${commandsDir}/${file}`);
-    const metadata = analyzeCommandFiles(fullPaths);
-
-    return files.map((file, i) => ({ file, fullPath: fullPaths[i]!, meta: metadata.get(fullPaths[i]!)! }));
 }
 
 /**
