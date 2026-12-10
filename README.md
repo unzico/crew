@@ -110,6 +110,19 @@ src/
     └── migrate.ts    # -> mycli db migrate
 ```
 
+#### Files that are not commands
+
+`crew` skips these files, so you can keep helpers, tests and configuration next to your commands:
+
+- Files and directories starting with `_` (`_utils.ts`, `_lib/`) or `.`
+- Files with a second extension (`user.test.ts`, `types.d.ts`, `tool.config.ts`)
+- Everything inside `node_modules`
+
+#### Naming rules
+
+Command names may contain letters, digits, `-` and `_`, and are converted to kebab-case (`createUser.ts` -> `create-user`).
+The build stops with an error if a name is invalid, or if two files define the same command, such as `db.ts` next to a `db/` directory.
+
 ### Development: Watch Mode
 
 You can use the watch command to automatically rebuild your CLI whenever you make changes:

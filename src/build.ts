@@ -1,4 +1,5 @@
 import { unlink } from "node:fs/promises";
+import { resolve } from "node:path";
 import { analyzeCommandFile, type CommandMetadata } from "./analyze";
 import { generateEntry } from "./codegen";
 import type { ResolvedConfig } from "./config";
@@ -23,8 +24,8 @@ type CommandFile = {
  * The temporary entry file and the executable are written to `cwd`.
  */
 export async function buildCli(config: ResolvedConfig, cwd: string) {
-    const { baseDir, name } = config;
-    const commandFiles = await readCommandFiles(baseDir);
+    const { baseDir, name, entryFile } = config;
+    const commandFiles = await readCommandFiles(baseDir, entryFile);
     const manifest = createManifest(name, commandFiles);
     const modules = Object.fromEntries(commandFiles.map(({ file, fullPath }) => [file, fullPath]));
     const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
@@ -52,13 +53,18 @@ export async function buildCli(config: ResolvedConfig, cwd: string) {
     }
 }
 
-async function readCommandFiles(baseDir: string): Promise<CommandFile[]> {
+async function readCommandFiles(baseDir: string, entryFile: string | undefined): Promise<CommandFile[]> {
     let files: string[];
 
     try {
         files = await discoverCommandFiles(baseDir);
     } catch (e) {
         throw new CrewError(`Error searching for files in ${baseDir}:`, { cause: e });
+    }
+
+    // The entry file configures the CLI; it may live in the base directory but is no command.
+    if (entryFile) {
+        files = files.filter((file) => resolve(baseDir, file) !== resolve(entryFile));
     }
 
     if (files.length === 0) {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { analyzeCommandFile } from "../src/analyze";
+import { CrewError } from "../src/errors";
 import { createManifest, type AnalyzedFile } from "../src/manifest";
 
 const analyzed = (file: string, content: string): AnalyzedFile => ({
@@ -90,5 +91,56 @@ describe("createManifest", () => {
         const tool = manifest.subcommands[0]!;
         expect(tool.action?.options.map((o) => o.name)).toEqual(["force"]);
         expect(tool.subcommands[0]?.action?.options.map((o) => o.name)).toEqual(["strict"]);
+    });
+});
+
+describe("createManifest validation", () => {
+    const command = (file: string) => analyzed(file, "export default function () {}");
+    const build =
+        (...files: AnalyzedFile[]) =>
+        () =>
+            createManifest("cli", files);
+
+    it("rejects a file and a directory with the same name", () => {
+        expect(build(command("db.ts"), command("db/migrate.ts"))).toThrow(
+            'Error: The command "cli db" is defined twice, by db.ts and by the directory db/.',
+        );
+    });
+
+    it("rejects names that are equal in kebab-case", () => {
+        expect(build(command("tools/fooBar.ts"), command("tools/foo-bar.ts"))).toThrow(
+            'The command "cli tools foo-bar" is defined twice, by tools/fooBar.ts and by tools/foo-bar.ts.',
+        );
+    });
+
+    it("rejects a named export and a file with the same name", () => {
+        const index = analyzed("db/index.ts", "export function seed() {}");
+        expect(build(index, command("db/seed.ts"))).toThrow(
+            'The command "cli db seed" is defined twice, by the export seed in db/index.ts and by db/seed.ts.',
+        );
+    });
+
+    it("rejects two index files for the same directory", () => {
+        expect(build(command("index.js"), command("index.ts"))).toThrow(
+            'The command "cli" is defined twice, by index.js and by index.ts.',
+        );
+    });
+
+    it("throws a CrewError so the build stops with the message", () => {
+        expect(build(command("a.ts"), command("a.js"))).toThrow(CrewError);
+    });
+
+    it.each(["my tool.ts", "tool+.ts", "sub dir/run.ts", "-flag.ts"])("rejects the invalid name in %s", (file) => {
+        expect(build(command(file))).toThrow("is not a valid command name");
+    });
+
+    it("names the invalid part of the path", () => {
+        expect(build(command("db tools/migrate.ts"))).toThrow(
+            'Error: "db tools" in db tools/migrate.ts is not a valid command name.',
+        );
+    });
+
+    it("accepts letters, digits, dashes and underscores", () => {
+        expect(build(command("v2/run_all.ts"), command("v2/kebab-case.ts"))).not.toThrow();
     });
 });

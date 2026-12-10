@@ -13,6 +13,8 @@ export type ResolvedConfig = {
     name: string;
     /** Absolute path of the directory that holds the command files. */
     baseDir: string;
+    /** Absolute path of the entry file the configuration was read from, if any. It is never a command. */
+    entryFile?: string;
 };
 
 /**
@@ -57,6 +59,7 @@ export async function resolveConfig(
     return {
         name: config.name || "cli",
         baseDir: resolveBaseDir(entryDir, config.baseDir),
+        entryFile: entryPath,
     };
 }
 

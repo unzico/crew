@@ -1,16 +1,30 @@
 /**
  * Finds the command files in `baseDir`, as sorted paths relative to it.
- * Files and directories starting with `_` and type declarations (`.d.ts`) are skipped.
+ *
+ * Skipped are files and directories whose name starts with `_` or `.`, everything inside `node_modules`,
+ * and files with a second extension, such as tests (`.test.ts`), type declarations (`.d.ts`)
+ * and configuration (`.config.ts`).
  */
 export async function discoverCommandFiles(baseDir: string): Promise<string[]> {
     const files: string[] = [];
     const glob = new Bun.Glob("**/*.{ts,js}");
 
-    for await (const file of glob.scan({ cwd: baseDir })) {
-        if (!file.startsWith("_") && !file.includes("/_") && !file.endsWith(".d.ts")) {
+    for await (const file of glob.scan({ cwd: baseDir, dot: false })) {
+        if (isCommandFile(file)) {
             files.push(file);
         }
     }
 
     return files.sort();
+}
+
+function isCommandFile(file: string) {
+    const segments = file.split("/");
+
+    if (segments.some((segment) => segment.startsWith("_") || segment === "node_modules")) {
+        return false;
+    }
+
+    const fileName = segments[segments.length - 1]!;
+    return !fileName.replace(/\.(ts|js)$/, "").includes(".");
 }
