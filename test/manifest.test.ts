@@ -1,12 +1,12 @@
 import { describe, it, expect } from "bun:test";
-import { analyzeCommandFile } from "../src/analyze";
+import { analyzeCommandFiles } from "../src/analyze";
 import { CrewError } from "../src/errors";
 import { createManifest, type AnalyzedFile } from "../src/manifest";
 
-const analyzed = (file: string, content: string): AnalyzedFile => ({
-    file,
-    meta: analyzeCommandFile(file, content),
-});
+const analyzed = (file: string, content: string): AnalyzedFile => {
+    const path = `/project/${file}`;
+    return { file, meta: analyzeCommandFiles([path], { sources: { [path]: content } }).get(path)! };
+};
 
 describe("createManifest", () => {
     it("names the root command", () => {

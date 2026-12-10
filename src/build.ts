@@ -1,6 +1,6 @@
 import { mkdir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { analyzeCommandFile, type CommandMetadata } from "./analyze";
+import { analyzeCommandFiles, type CommandMetadata } from "./analyze";
 import { generateEntry } from "./codegen";
 import type { ResolvedConfig } from "./config";
 import { discoverCommandFiles } from "./discover";
@@ -72,15 +72,10 @@ async function readCommandFiles(commandsDir: string): Promise<CommandFile[]> {
         console.warn(`Warning: No source files found in ${commandsDir}`);
     }
 
-    const commandFiles: CommandFile[] = [];
+    const fullPaths = files.map((file) => `${commandsDir}/${file}`);
+    const metadata = analyzeCommandFiles(fullPaths);
 
-    for (const file of files) {
-        const fullPath = `${commandsDir}/${file}`;
-        const meta = analyzeCommandFile(fullPath, await Bun.file(fullPath).text());
-        commandFiles.push({ file, fullPath, meta });
-    }
-
-    return commandFiles;
+    return files.map((file, i) => ({ file, fullPath: fullPaths[i]!, meta: metadata.get(fullPaths[i]!)! }));
 }
 
 /**

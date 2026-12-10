@@ -1,12 +1,12 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as ts from "typescript";
 
 /** Primitive type a positional argument or an option is coerced to. */
 export type ValueType = "string" | "number" | "boolean";
 
-/** The first parameter of an exported function: the command's positional arguments. */
+/** The first parameter of the command function: the command's positional arguments. */
 export type ArgumentMetadata = {
-    /** Name of the exported function, or `"default"` for the default export. */
-    functionName: string;
     name: string;
     type: ValueType | "array" | "tuple";
     /** Element type when `type` is `"array"`. */
@@ -16,164 +16,147 @@ export type ArgumentMetadata = {
     isRequired: boolean;
 };
 
-/** One property of the second parameter of an exported function: a command option. */
-export type FlagMetadata = {
-    /** Name of the exported function, or `"default"` for the default export. */
-    functionName: string;
+/** One property of the second parameter of the command function: a command option. */
+export type OptionMetadata = {
     name: string;
     type: ValueType;
     description: string;
 };
 
-/** Everything crew reads from a command file to register its commands. */
+/** What crew reads from the default export of a command file. */
 export type CommandMetadata = {
-    flags: FlagMetadata[];
-    arguments: ArgumentMetadata[];
     hasDefault: boolean;
-    /** JSDoc descriptions, keyed by function name (`"default"` for the default export). */
-    descriptions: Record<string, string>;
+    /** The JSDoc of the default export, without tags. */
+    description?: string;
+    argument?: ArgumentMetadata;
+    options: OptionMetadata[];
 };
 
-/** Reads the exported functions of a command file and the CLI metadata they declare. */
-export function analyzeCommandFile(fileName: string, content: string): CommandMetadata {
-    const sourceFile = ts.createSourceFile(fileName, content, ts.ScriptTarget.Latest, true);
-    const meta: CommandMetadata = {
-        flags: [],
-        arguments: [],
-        hasDefault: false,
-        descriptions: {},
+export type AnalyzeOptions = {
+    /** File contents keyed by file name, used instead of reading those files from disk. */
+    sources?: Record<string, string>;
+};
+
+const COMPILER_OPTIONS: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowImportingTsExtensions: true,
+    allowJs: true,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    // Only the ES5 library: it holds the types analysis needs (arrays, utility types) and loads fast.
+    lib: ["lib.es5.d.ts"],
+    types: [],
+};
+
+/**
+ * Reads the CLI metadata of the default export of each command file. Types are resolved with the
+ * TypeScript type checker, so arguments and options may use type aliases, interfaces and imported types.
+ */
+export function analyzeCommandFiles(fileNames: string[], options: AnalyzeOptions = {}): Map<string, CommandMetadata> {
+    const program = ts.createProgram(fileNames, COMPILER_OPTIONS, createHost(options.sources ?? {}));
+    const checker = program.getTypeChecker();
+
+    return new Map(
+        fileNames.map((fileName) => {
+            const sourceFile = program.getSourceFile(fileName);
+            if (!sourceFile) throw new Error(`Could not read ${fileName}`);
+            return [fileName, analyzeSourceFile(sourceFile, checker)];
+        }),
+    );
+}
+
+function analyzeSourceFile(sourceFile: ts.SourceFile, checker: ts.TypeChecker): CommandMetadata {
+    const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
+    const exported = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((s) => s.escapedName === "default");
+    if (!exported) return { hasDefault: false, options: [] };
+
+    const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+    const signature = checker.getTypeOfSymbolAtLocation(symbol, sourceFile).getCallSignatures()[0];
+    const [argumentParameter, optionsParameter] = signature?.getParameters() ?? [];
+
+    return {
+        hasDefault: true,
+        description: documentation(exported, checker) || documentation(symbol, checker) || undefined,
+        argument: argumentParameter && readArgument(argumentParameter, checker),
+        options: optionsParameter ? readOptions(optionsParameter, checker) : [],
+    };
+}
+
+function readArgument(parameter: ts.Symbol, checker: ts.TypeChecker): ArgumentMetadata {
+    const declaration = parameter.valueDeclaration;
+    const type = checker.getNonNullableType(checker.getTypeOfSymbol(parameter));
+    const isOptional = declaration && ts.isParameter(declaration) && checker.isOptionalParameter(declaration);
+    const name =
+        declaration && ts.isParameter(declaration) && ts.isIdentifier(declaration.name) ? parameter.name : "args";
+    const base = { name, tupleTypes: [], isRequired: !isOptional };
+
+    if (checker.isTupleType(type)) {
+        return {
+            ...base,
+            type: "tuple",
+            tupleTypes: checker.getTypeArguments(type as ts.TypeReference).map(valueType),
+        };
+    }
+    if (checker.isArrayType(type)) {
+        const [elementType] = checker.getTypeArguments(type as ts.TypeReference);
+        return { ...base, type: "array", elementType: elementType ? valueType(elementType) : "string" };
+    }
+    return { ...base, type: valueType(type) };
+}
+
+function readOptions(parameter: ts.Symbol, checker: ts.TypeChecker): OptionMetadata[] {
+    const type = checker.getNonNullableType(checker.getTypeOfSymbol(parameter));
+
+    return checker.getPropertiesOfType(type).map((property) => ({
+        name: property.name,
+        type: valueType(checker.getNonNullableType(checker.getTypeOfSymbol(property))),
+        description: documentation(property, checker),
+    }));
+}
+
+/** Numbers and booleans are coerced; every other type is passed on as the string the user typed. */
+function valueType(type: ts.Type): ValueType {
+    if (type.flags & ts.TypeFlags.NumberLike) return "number";
+    if (type.flags & ts.TypeFlags.BooleanLike) return "boolean";
+    return "string";
+}
+
+/** The JSDoc text of a symbol without tags, on one line. */
+function documentation(symbol: ts.Symbol, checker: ts.TypeChecker) {
+    return ts
+        .displayPartsToString(symbol.getDocumentationComment(checker))
+        .replace(/\s*\n\s*/g, " ")
+        .trim();
+}
+
+/** A compiler host that reads the given sources from memory and TypeScript's own library from `LIB_DIR`. */
+function createHost(sources: Record<string, string>): ts.CompilerHost {
+    const host = ts.createCompilerHost(COMPILER_OPTIONS);
+    const libDir = findLibDir();
+    const { fileExists, readFile, directoryExists } = host;
+
+    host.getDefaultLibLocation = () => libDir;
+    host.getDefaultLibFileName = () => join(libDir, "lib.es5.d.ts");
+    host.fileExists = (fileName) => fileName in sources || fileExists(fileName);
+    host.readFile = (fileName) => sources[fileName] ?? readFile(fileName);
+    host.directoryExists = (dir) =>
+        Object.keys(sources).some((fileName) => fileName.startsWith(`${dir}/`)) || (directoryExists?.(dir) ?? true);
+    host.getSourceFile = (fileName, languageVersion) => {
+        const text = host.readFile(fileName);
+        return text === undefined ? undefined : ts.createSourceFile(fileName, text, languageVersion, true);
     };
 
-    function visit(node: ts.Node) {
-        if (ts.isExportAssignment(node)) {
-            meta.hasDefault = true;
-        }
-        if (ts.isFunctionDeclaration(node) && node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-            let functionName = node.name?.text || "default";
+    return host;
+}
 
-            // Check if it's a default export
-            if (node.modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) {
-                meta.hasDefault = true;
-                functionName = "default";
-            }
-
-            // Extract Description
-            const fullText = sourceFile.getFullText();
-            const ranges = ts.getLeadingCommentRanges(fullText, node.getFullStart());
-            if (ranges && ranges.length > 0) {
-                // Use the last comment range before the node (usually the JSDoc)
-                const range = ranges[ranges.length - 1];
-                if (range) {
-                    const comment = fullText.substring(range.pos, range.end);
-                    if (comment.startsWith("/**")) {
-                        const cleanDescription = comment
-                            .replace(/^\/\*\*/, "")
-                            .replace(/\*\/$/, "")
-                            .replace(/\* /g, "")
-                            // Remove lines starting with @ (JSDoc tags)
-                            .split("\n")
-                            .map((l) => l.trim())
-                            .filter((l) => l && !l.startsWith("@") && l !== "*")
-                            .join(" ");
-
-                        if (cleanDescription) {
-                            meta.descriptions[functionName] = cleanDescription;
-                        }
-                    }
-                }
-            }
-
-            // Extract argument info (first parameter)
-            if (node.parameters.length > 0) {
-                const firstParam = node.parameters[0]!;
-                const paramName = firstParam.name.getText();
-                let paramType: ArgumentMetadata["type"] = "string"; // default
-                let elementType: ValueType | undefined;
-                let tupleTypes: ValueType[] = [];
-
-                if (firstParam.type) {
-                    if (firstParam.type.kind === ts.SyntaxKind.NumberKeyword) paramType = "number";
-                    else if (firstParam.type.kind === ts.SyntaxKind.BooleanKeyword) paramType = "boolean";
-                    else if (firstParam.type.kind === ts.SyntaxKind.ArrayType) {
-                        paramType = "array";
-                        const arrayType = firstParam.type as ts.ArrayTypeNode;
-                        if (arrayType.elementType.kind === ts.SyntaxKind.NumberKeyword) elementType = "number";
-                        else if (arrayType.elementType.kind === ts.SyntaxKind.BooleanKeyword) elementType = "boolean";
-                        else elementType = "string";
-                    } else if (
-                        ts.isTypeReferenceNode(firstParam.type) &&
-                        firstParam.type.typeName.getText() === "Array"
-                    ) {
-                        paramType = "array";
-                        if (firstParam.type.typeArguments && firstParam.type.typeArguments.length > 0) {
-                            const arg = firstParam.type.typeArguments[0];
-                            if (arg && arg.kind === ts.SyntaxKind.NumberKeyword) elementType = "number";
-                            else if (arg && arg.kind === ts.SyntaxKind.BooleanKeyword) elementType = "boolean";
-                            else elementType = "string";
-                        } else {
-                            elementType = "string";
-                        }
-                    } else if (ts.isTupleTypeNode(firstParam.type)) {
-                        paramType = "tuple";
-                        tupleTypes = firstParam.type.elements.map((el) => {
-                            if (el.kind === ts.SyntaxKind.NumberKeyword) return "number";
-                            if (el.kind === ts.SyntaxKind.BooleanKeyword) return "boolean";
-                            return "string";
-                        });
-                    }
-                }
-
-                const isRequired = !firstParam.questionToken && !firstParam.initializer;
-
-                meta.arguments.push({
-                    functionName,
-                    name: paramName,
-                    type: paramType,
-                    elementType,
-                    tupleTypes,
-                    isRequired,
-                });
-            }
-
-            if (node.parameters.length >= 2) {
-                const flagsParam = node.parameters[1]!;
-                if (flagsParam.type && ts.isTypeLiteralNode(flagsParam.type)) {
-                    flagsParam.type.members.forEach((member) => {
-                        if (ts.isPropertySignature(member)) {
-                            const flagName = member.name.getText();
-                            let flagType: ValueType = "string";
-                            if (member.type) {
-                                if (member.type.kind === ts.SyntaxKind.BooleanKeyword) flagType = "boolean";
-                                else if (member.type.kind === ts.SyntaxKind.NumberKeyword) flagType = "number";
-                            }
-
-                            const fullText = sourceFile.getFullText();
-                            const memberStart = member.getFullStart();
-                            const nameStart = member.name.getStart();
-                            const commentRange = fullText.substring(memberStart, nameStart).trim();
-
-                            const description = commentRange
-                                .replace(/^\/\*\*/, "")
-                                .replace(/\*\/$/, "")
-                                .replace(/\*/g, "")
-                                .split("\n")
-                                .map((l) => l.trim())
-                                .filter(Boolean)
-                                .join(" ");
-
-                            meta.flags.push({
-                                functionName,
-                                name: flagName,
-                                type: flagType,
-                                description,
-                            });
-                        }
-                    });
-                }
-            }
-        }
-        ts.forEachChild(node, visit);
-    }
-    visit(sourceFile);
-    return meta;
+/**
+ * TypeScript's library files: copied to `dist/typescript-lib` by crew's build, because the bundled
+ * compiler cannot find them in its own package; taken from the `typescript` package when running from source.
+ */
+function findLibDir() {
+    const bundled = join(import.meta.dir, "typescript-lib");
+    return existsSync(bundled) ? bundled : dirname(Bun.resolveSync("typescript/lib/lib.es5.d.ts", import.meta.dir));
 }

@@ -1,12 +1,12 @@
-import type { ArgumentMetadata, CommandMetadata, FlagMetadata } from "./analyze";
+import type { ArgumentMetadata, CommandMetadata, OptionMetadata } from "./analyze";
 import { CrewError } from "./errors";
 import { toKebabCase } from "./naming";
 
 /** Positional arguments of a command, as declared by the first parameter of its function. */
-export type ArgumentSpec = Omit<ArgumentMetadata, "functionName">;
+export type ArgumentSpec = ArgumentMetadata;
 
 /** One option of a command, as declared by a property of the second parameter of its function. */
-export type OptionSpec = Omit<FlagMetadata, "functionName">;
+export type OptionSpec = OptionMetadata;
 
 /** The module whose default export runs a command, and the arguments and options it accepts. */
 export type CommandAction = {
@@ -103,7 +103,7 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
-        setAction(command, createAction(file, meta), meta.descriptions["default"]);
+        setAction(command, { module: file, argument: meta.argument, options: meta.options }, meta.description);
     }
 
     return root;
@@ -120,18 +120,4 @@ function assertValidNames(file: string, names: string[]) {
                 'Use letters, digits, "-" and "_" only.\nRename it, or prefix it with "_" to exclude it.',
         );
     }
-}
-
-function createAction(file: string, meta: CommandMetadata): CommandAction {
-    const argument = meta.arguments.find((a) => a.functionName === "default");
-
-    return {
-        module: file,
-        argument: argument && withoutFunctionName(argument),
-        options: meta.flags.filter((f) => f.functionName === "default").map(withoutFunctionName),
-    };
-}
-
-function withoutFunctionName<T extends { functionName: string }>({ functionName, ...rest }: T) {
-    return rest;
 }
