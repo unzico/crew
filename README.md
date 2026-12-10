@@ -170,3 +170,18 @@ Options:
   --name <value>    Name to greet
   -h, --help        display help for command
 ```
+
+### Errors
+
+If a command throws, the CLI prints the error message and exits with code `1`:
+
+```bash
+$ ./cli deploy
+error: Could not reach the server
+```
+
+Set `CREW_DEBUG` to also print the stack trace:
+
+```bash
+CREW_DEBUG=1 ./cli deploy
+```
