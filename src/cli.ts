@@ -2,7 +2,8 @@
 import { Command } from "commander";
 import { watch } from "node:fs";
 import { unlink } from "node:fs/promises";
-import type { Config } from "./index";
+import { resolveConfig, type ResolvedConfig } from "./config";
+import { CrewError } from "./errors";
 import { analyzeCommandFile } from "./analyze";
 import { discoverCommandFiles } from "./discover";
 
@@ -80,48 +81,18 @@ program.parse(process.argv);
 
 async function buildCLI(entryVal: string | undefined, options: { baseDir?: string; name?: string }) {
     const cwd = process.cwd();
-    const cannotMixEntryFileAndFlags = entryVal && (options.baseDir || options.name);
+    let config: ResolvedConfig;
 
-    if (cannotMixEntryFileAndFlags) {
-        console.error("Error: Cannot use flags (--baseDir, --name) when an entry file is provided.");
-        console.error("Please either configure via the entry file OR use flags directly.");
+    try {
+        config = await resolveConfig(entryVal, options, cwd);
+    } catch (e) {
+        if (!(e instanceof CrewError)) throw e;
+        console.error(e.message);
+        if (e.cause) console.error(e.cause);
         process.exit(1);
     }
 
-    let config: Config;
-    let entryDir: string;
-
-    if (entryVal) {
-        // MODE 1: Entry File Configuration
-        const entryPath = entryVal.startsWith("/") ? entryVal : `${cwd}/${entryVal}`;
-
-        try {
-            const module = await import(entryPath);
-            config = module.default;
-        } catch (e) {
-            console.error(`Error loading entry file: ${entryPath}`);
-            console.error(e);
-            process.exit(1);
-        }
-
-        if (!config || !config.baseDir) {
-            console.error("Error: Default export with baseDir is required in the entry file.");
-            process.exit(1);
-        }
-
-        // In entry file mode, baseDir is relative to the entry file's directory
-        entryDir = entryPath.substring(0, entryPath.lastIndexOf("/"));
-    } else {
-        // MODE 2: Flag/Default Configuration
-        config = {
-            baseDir: options.baseDir || "src",
-            name: options.name || "cli",
-        };
-        // In flag mode, baseDir is relative to CWD
-        entryDir = cwd;
-    }
-
-    const baseDir = config.baseDir?.startsWith("/") ? config.baseDir : `${entryDir}/${config.baseDir}`;
+    const { baseDir } = config;
 
     let files: string[] = [];
 
