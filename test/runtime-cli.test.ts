@@ -1,0 +1,55 @@
+import { describe, it, expect, afterAll, beforeAll } from "bun:test";
+import { existsSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
+
+const FIXTURE_DIR = join(import.meta.dir, "fixtures/runtime");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const TEST_CLI_BIN = join(FIXTURE_DIR, "runtime-cli");
+
+async function runCli(...args: string[]) {
+    const proc = Bun.spawn([TEST_CLI_BIN, ...args], { stdio: ["ignore", "pipe", "inherit"] });
+    const output = await new Response(proc.stdout).text();
+    await proc.exited;
+    return { output, exitCode: proc.exitCode };
+}
+
+describe("generated CLI", () => {
+    beforeAll(async () => {
+        if (existsSync(TEST_CLI_BIN)) unlinkSync(TEST_CLI_BIN);
+
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "runtime-cli"], {
+            cwd: FIXTURE_DIR,
+            stdio: ["ignore", "inherit", "inherit"],
+        });
+        await proc.exited;
+        if (proc.exitCode !== 0) throw new Error("Build failed");
+    });
+
+    afterAll(() => {
+        if (existsSync(TEST_CLI_BIN)) unlinkSync(TEST_CLI_BIN);
+    });
+
+    it("shows descriptions containing quotes and backslashes", async () => {
+        const { output, exitCode } = await runCli("quoted", "--help");
+        expect(exitCode).toBe(0);
+        expect(output).toContain('Says "hi" with a \\ backslash');
+        expect(output).toContain('Use "quotes"');
+    });
+
+    it("does not load the modules of other commands", async () => {
+        const { output, exitCode } = await runCli("quoted", "x");
+        expect(exitCode).toBe(0);
+        expect(output).toBe("quoted ran\n");
+    });
+
+    it("loads the module of the invoked command", async () => {
+        const { output } = await runCli("side-effect");
+        expect(output).toBe("side-effect.ts was loaded\nside-effect ran\n");
+    });
+
+    it("coerces tuple arguments of default exports", async () => {
+        const { output, exitCode } = await runCli("pair", "a", "1", "true");
+        expect(exitCode).toBe(0);
+        expect(output).toBe("string number boolean\n");
+    });
+});

@@ -1,9 +1,22 @@
 import { unlink } from "node:fs/promises";
-import { analyzeCommandFile } from "./analyze";
-import { generateEntry, type CommandFile } from "./codegen";
+import { analyzeCommandFile, type CommandMetadata } from "./analyze";
+import { generateEntry } from "./codegen";
 import type { ResolvedConfig } from "./config";
 import { discoverCommandFiles } from "./discover";
 import { CrewError } from "./errors";
+import { createManifest } from "./manifest";
+
+/** The runtime every generated CLI runs on: `src/runtime.ts`, or `dist/runtime.js` once crew is built. */
+const RUNTIME_PATH = Bun.resolveSync("./runtime", import.meta.dir);
+
+/** A command file in the base directory, with the metadata read from it. */
+type CommandFile = {
+    /** Path relative to the base directory, e.g. `db/migrate.ts`. */
+    file: string;
+    /** Absolute path. */
+    fullPath: string;
+    meta: CommandMetadata;
+};
 
 /**
  * Builds the CLI described by `config` into a standalone executable named after the CLI.
@@ -12,7 +25,9 @@ import { CrewError } from "./errors";
 export async function buildCli(config: ResolvedConfig, cwd: string) {
     const { baseDir, name } = config;
     const commandFiles = await readCommandFiles(baseDir);
-    const generatedCode = generateEntry(name, commandFiles);
+    const manifest = createManifest(name, commandFiles);
+    const modules = Object.fromEntries(commandFiles.map(({ file, fullPath }) => [file, fullPath]));
+    const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
 
     const uniqueId = Math.random().toString(36).substring(2, 8);
     const tempFile = `${cwd}/.crew-entry-${uniqueId}.ts`;

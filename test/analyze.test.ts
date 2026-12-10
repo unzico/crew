@@ -14,6 +14,16 @@ describe("analyzeCommandFile", () => {
         expect(meta.hasDefault).toBe(false);
     });
 
+    it("lists named function exports in source order", () => {
+        const meta = analyze(`
+            export default function () {}
+            export function second() {}
+            export function first() {}
+            function internal() {}
+        `);
+        expect(meta.namedExports).toEqual(["second", "first"]);
+    });
+
     it("reads the description from JSDoc without tags", () => {
         const meta = analyze(`
             /**
