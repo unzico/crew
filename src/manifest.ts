@@ -39,7 +39,8 @@ export type AnalyzedFile = {
  * directories become command groups, `index` files configure their directory's command,
  * other files become commands, and named function exports become subcommands of their file's command.
  *
- * @throws {CrewError} if two files, directories or exports define the same command.
+ * @throws {CrewError} if two files, directories or exports define the same command,
+ * or if a file or directory name is no valid command name.
  */
 export function createManifest(name: string, files: AnalyzedFile[]): CommandManifest {
     const root: CommandManifest = { name, subcommands: [] };
@@ -78,6 +79,7 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
 
     for (const { file, meta } of files) {
         const parts = file.replace(/\.(ts|js)$/, "").split("/");
+        assertValidNames(file, parts);
         const fileName = parts.pop()!;
 
         let command = root;
@@ -110,6 +112,19 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
     }
 
     return root;
+}
+
+/** Names must start with a letter or digit and may contain letters, digits, `-` and `_`. */
+const VALID_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+
+function assertValidNames(file: string, names: string[]) {
+    const invalid = names.find((name) => !VALID_NAME.test(name));
+    if (invalid !== undefined) {
+        throw new CrewError(
+            `Error: "${invalid}" in ${file} is not a valid command name. ` +
+                'Use letters, digits, "-" and "_" only.\nRename it, or prefix it with "_" to exclude it.',
+        );
+    }
 }
 
 function describeSource(action: CommandAction) {

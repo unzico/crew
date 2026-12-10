@@ -94,7 +94,7 @@ describe("createManifest", () => {
     });
 });
 
-describe("createManifest conflicts", () => {
+describe("createManifest validation", () => {
     const command = (file: string) => analyzed(file, "export default function () {}");
     const build =
         (...files: AnalyzedFile[]) =>
@@ -128,5 +128,19 @@ describe("createManifest conflicts", () => {
 
     it("throws a CrewError so the build stops with the message", () => {
         expect(build(command("a.ts"), command("a.js"))).toThrow(CrewError);
+    });
+
+    it.each(["my tool.ts", "tool+.ts", "sub dir/run.ts", "-flag.ts"])("rejects the invalid name in %s", (file) => {
+        expect(build(command(file))).toThrow("is not a valid command name");
+    });
+
+    it("names the invalid part of the path", () => {
+        expect(build(command("db tools/migrate.ts"))).toThrow(
+            'Error: "db tools" in db tools/migrate.ts is not a valid command name.',
+        );
+    });
+
+    it("accepts letters, digits, dashes and underscores", () => {
+        expect(build(command("v2/run_all.ts"), command("v2/kebab-case.ts"))).not.toThrow();
     });
 });
