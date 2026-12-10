@@ -4,6 +4,7 @@ import { buildCli } from "./build";
 import { findProjectDir, resolveConfig, type ResolvedConfig } from "./config";
 import { runDev } from "./dev";
 import { CrewError } from "./errors";
+import { linkCli, unlinkCli } from "./link";
 
 const program = new Command();
 
@@ -29,6 +30,20 @@ program
     .description("Build the CLI into a standalone executable")
     .action(async () => {
         await withProject(buildCli);
+    });
+
+program
+    .command("link")
+    .description("Make the CLI callable by its name, running from source")
+    .action(async () => {
+        await withProject(linkCli);
+    });
+
+program
+    .command("unlink")
+    .description("Remove what crew link created")
+    .action(async () => {
+        await withProject(unlinkCli);
     });
 
 program.parse(process.argv);
