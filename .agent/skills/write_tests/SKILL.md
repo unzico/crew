@@ -44,7 +44,7 @@ Define constants for paths to ensure portability and clarity:
 
 ```typescript
 const FIXTURE_DIR = join(import.meta.dir, "fixtures/my-feature");
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "test-cli-bin");
 ```
 
@@ -55,7 +55,7 @@ Use `Bun.spawn` to run the CLI command. This is the primary way to test the CLI 
 **Pattern:**
 
 ```typescript
-const proc = Bun.spawn(["bun", FLI_CLI_PATH, "command", "arg1"], {
+const proc = Bun.spawn(["bun", CREW_CLI_PATH, "command", "arg1"], {
     cwd: FIXTURE_DIR, // Set working directory to fixture
     stdio: ["ignore", "pipe", "inherit"], // Capure stdout, inherit stderr for debugging
 });
@@ -94,11 +94,11 @@ Here is a complete example of a minimal test file:
 import { describe, it, expect, afterAll } from "bun:test";
 import { join } from "node:path";
 
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 
 describe("cli basic", () => {
     it("should print help", async () => {
-        const proc = Bun.spawn(["bun", FLI_CLI_PATH, "--help"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "--help"], {
             stdio: ["ignore", "pipe", "inherit"],
         });
 

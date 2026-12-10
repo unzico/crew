@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeAll } from "bun:test";
 import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 
 describe("imports", () => {
     describe("npm libraries", () => {
@@ -17,7 +17,7 @@ describe("imports", () => {
             // install dependencies in the fixture
             Bun.spawnSync(["bun", "install"], { cwd: FIXTURE_DIR });
 
-            const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", "fli.entry.ts"], {
+            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "crew.entry.ts"], {
                 cwd: FIXTURE_DIR,
                 stdio: ["ignore", "inherit", "inherit"],
             });
@@ -47,7 +47,7 @@ describe("imports", () => {
         });
 
         it("should bundle code imported from outside base directory", async () => {
-            const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", "fli.entry.ts"], {
+            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "crew.entry.ts"], {
                 cwd: FIXTURE_DIR,
                 stdio: ["ignore", "inherit", "inherit"],
             });

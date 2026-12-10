@@ -3,7 +3,7 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const FIXTURE_DIR = join(import.meta.dir, "fixtures/flags");
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "flags-cli");
 
 describe("flag extraction", () => {
@@ -13,7 +13,7 @@ describe("flag extraction", () => {
             unlinkSync(TEST_CLI_BIN);
         }
 
-        const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", "--baseDir", "src", "--name", "flags-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", "src", "--name", "flags-cli"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });

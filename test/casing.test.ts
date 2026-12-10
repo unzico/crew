@@ -3,7 +3,7 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const FIXTURE_DIR = join(import.meta.dir, "fixtures/casing");
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "casing-cli");
 
 describe("casing transformation", () => {
@@ -14,7 +14,7 @@ describe("casing transformation", () => {
         }
 
         // Build with baseDir set to "." since we are inside fixtures/casing which IS the root
-        const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", "--baseDir", ".", "--name", "casing-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "casing-cli"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });
