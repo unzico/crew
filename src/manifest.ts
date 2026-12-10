@@ -37,9 +37,10 @@ export type AnalyzedFile = {
 /**
  * Builds the command tree from the files of the base directory, in the order given:
  * directories become command groups, `index` files configure their directory's command,
- * other files become commands, and named function exports become subcommands of their file's command.
+ * and every other file becomes a command. A file's default export runs its command;
+ * other exports are ignored.
  *
- * @throws {CrewError} if two files, directories or exports define the same command,
+ * @throws {CrewError} if two files or directories define the same command,
  * or if a file or directory name is no valid command name.
  */
 export function createManifest(name: string, files: AnalyzedFile[]): CommandManifest {
@@ -100,14 +101,6 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
 
         if (meta.hasDefault) {
             setAction(command, createAction(file, "default", meta), meta.descriptions["default"]);
-        }
-
-        for (const exportName of meta.namedExports) {
-            if (exportName.startsWith("_")) continue;
-
-            const action = createAction(file, exportName, meta);
-            const subcommand = addSubcommand(command, toKebabCase(exportName), describeSource(action));
-            setAction(subcommand, action, meta.descriptions[exportName]);
         }
     }
 
