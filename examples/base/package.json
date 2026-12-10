@@ -5,6 +5,7 @@
         "crew": "file:../../"
     },
     "scripts": {
+        "dev": "bun run ../../dist/cli.js dev",
         "build": "bun run ../../dist/cli.js build",
         "watch": "bun run ../../dist/cli.js watch 'src/**/*.ts'"
     }
