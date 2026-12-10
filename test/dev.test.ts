@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -66,6 +66,23 @@ describe("crew dev", () => {
 
         expect(existsSync(join(projectDir, "hello-cli"))).toBe(false);
         expect(existsSync(join(projectDir, ".crew"))).toBe(false);
+    });
+
+    it("runs the project given by --project in the caller's working directory", async () => {
+        await Bun.write(join(projectDir, "src/where.ts"), `export default function () { console.log(process.cwd()); }`);
+        const callerDir = await mkdtemp(join(tmpdir(), "crew-caller-"));
+
+        try {
+            const proc = Bun.spawn(["bun", CREW_CLI_PATH, "--project", projectDir, "dev", "where"], {
+                cwd: callerDir,
+                stdio: ["ignore", "pipe", "inherit"],
+            });
+            const output = await new Response(proc.stdout).text();
+            expect(await proc.exited).toBe(0);
+            expect(output).toBe(`${await realpath(callerDir)}\n`);
+        } finally {
+            await rm(callerDir, { recursive: true, force: true });
+        }
     });
 
     it("reports a failing command like the built CLI does", async () => {
