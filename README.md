@@ -165,6 +165,20 @@ bunx crew dev --help
 
 Nothing is compiled, so every run sees your latest changes. Commands behave as in the built binary.
 
+To call your CLI by its name from any directory while you work on it, link it:
+
+```bash
+bunx crew link     # creates ~/.local/bin/my-cli, which runs `crew dev`
+my-cli greet hello --loud
+bunx crew unlink   # removes it again
+```
+
+Commands run in the directory you call them from. If `~/.local/bin` is not on your `PATH`, `crew link` tells you how
+to add it. Linking works on macOS and Linux.
+
+`crew` works with the project around the current directory. To use another one, pass `--project <dir>` before the
+command, e.g. `crew --project ../my-cli build`.
+
 ### Arguments & Options
 
 Simply export a function as default, either as `function` or as arrow function. The first parameter receives the
