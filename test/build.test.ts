@@ -36,6 +36,12 @@ describe("build command", () => {
 
         expect(binProc.exitCode).toBe(0);
         expect(output.trim()).toBe("Hello, Universe!");
+
+        const helpProc = Bun.spawn([TEST_CLI_BIN, "--help"], { stdio: ["ignore", "pipe", "inherit"] });
+        const help = await new Response(helpProc.stdout).text();
+        await helpProc.exited;
+
+        expect(help).not.toContain("crew.entry");
     });
 
     it("should build a CLI using flags", async () => {

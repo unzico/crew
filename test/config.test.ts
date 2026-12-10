@@ -24,7 +24,11 @@ describe("resolveConfig", () => {
 
     it("reads the entry file and resolves its base directory relative to it", async () => {
         const config = await resolveConfig(ENTRY_FILE, {}, FIXTURE_DIR);
-        expect(config).toEqual({ name: "test-cli", baseDir: `${FIXTURE_DIR}/.` });
+        expect(config).toEqual({
+            name: "test-cli",
+            baseDir: `${FIXTURE_DIR}/.`,
+            entryFile: `${FIXTURE_DIR}/${ENTRY_FILE}`,
+        });
     });
 
     it("rejects an entry file combined with flags", async () => {
