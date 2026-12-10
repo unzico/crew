@@ -6,10 +6,8 @@
             "name": "crew",
             "devDependencies": {
                 "@types/bun": "latest",
-                "prettier": "3.7.4",
-            },
-            "peerDependencies": {
                 "commander": "^14",
+                "prettier": "3.7.4",
                 "typescript": "5.9.3",
             },
         },
