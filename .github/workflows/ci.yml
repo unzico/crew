@@ -25,12 +25,8 @@ jobs:
               run: bun run typecheck
 
     test:
-        # Binaries are compiled per platform, so the suite runs on every OS crew supports.
-        strategy:
-            fail-fast: false
-            matrix:
-                os: [ubuntu-latest, macos-latest]
-        runs-on: ${{ matrix.os }}
+        # macOS is only tested locally: hosted macOS runners did not pick up jobs reliably.
+        runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v4
             - uses: oven-sh/setup-bun@v2
