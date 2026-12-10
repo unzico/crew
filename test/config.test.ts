@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveConfig } from "../src/config";
+import { findProjectDir, resolveConfig } from "../src/config";
 import { CrewError } from "../src/errors";
 
 let projectDir: string | undefined;
@@ -81,5 +81,21 @@ describe("resolveConfig", () => {
     it("reports a configuration file that cannot be loaded as CrewError", async () => {
         const dir = await project({ "crew.config.ts": `export default {`, "src/": "" });
         await expect(resolveConfig(dir)).rejects.toBeInstanceOf(CrewError);
+    });
+});
+
+describe("findProjectDir", () => {
+    it("returns the closest directory with package.json", async () => {
+        const dir = await project({ "package.json": "{}", "src/db/": "" });
+        expect(await findProjectDir(join(dir, "src/db"))).toBe(dir);
+    });
+
+    it("stops at a directory with crew.config.ts", async () => {
+        const dir = await project({
+            "package.json": "{}",
+            "tools/crew.config.ts": "export default {};",
+            "tools/src/": "",
+        });
+        expect(await findProjectDir(join(dir, "tools/src"))).toBe(join(dir, "tools"));
     });
 });

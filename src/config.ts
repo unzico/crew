@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { CrewError } from "./errors";
 import type { Config } from "./index";
 
@@ -18,6 +18,19 @@ export type ResolvedConfig = {
 
 /** Binary names must start with a letter or digit and may contain letters, digits, `.`, `-` and `_`. */
 const VALID_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
+/**
+ * Finds the project root: the closest directory, starting at `dir` and going up,
+ * that contains `crew.config.ts` or `package.json`. Falls back to `dir`.
+ */
+export async function findProjectDir(dir: string): Promise<string> {
+    for (let current = resolve(dir); ; current = dirname(current)) {
+        for (const marker of [CONFIG_FILE, "package.json"]) {
+            if (await Bun.file(join(current, marker)).exists()) return current;
+        }
+        if (dirname(current) === current) return resolve(dir);
+    }
+}
 
 /**
  * Resolves the configuration of the project in `projectDir` from its optional `crew.config.ts`,

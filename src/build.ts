@@ -1,4 +1,5 @@
-import { unlink } from "node:fs/promises";
+import { mkdir, rmdir, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { analyzeCommandFile, type CommandMetadata } from "./analyze";
 import { generateEntry } from "./codegen";
 import type { ResolvedConfig } from "./config";
@@ -18,9 +19,12 @@ type CommandFile = {
     meta: CommandMetadata;
 };
 
+/** Directory in the project root for files that only exist during a build. */
+const TEMP_DIR = ".crew";
+
 /**
- * Builds the CLI described by `config` into a standalone executable named after the CLI.
- * The temporary entry file and the executable are written to the project directory.
+ * Builds the CLI described by `config` into a standalone executable named after the CLI,
+ * in the project root. The generated entry file only exists in `.crew/` while the build runs.
  */
 export async function buildCli(config: ResolvedConfig) {
     const { commandsDir, name, projectDir } = config;
@@ -29,12 +33,14 @@ export async function buildCli(config: ResolvedConfig) {
     const modules = Object.fromEntries(commandFiles.map(({ file, fullPath }) => [file, fullPath]));
     const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
 
-    const uniqueId = Math.random().toString(36).substring(2, 8);
-    const tempFile = `${projectDir}/.crew-entry-${uniqueId}.ts`;
+    const tempDir = join(projectDir, TEMP_DIR);
+    const tempFile = join(tempDir, `entry-${Math.random().toString(36).substring(2, 8)}.ts`);
+    const binary = join(projectDir, name);
+    await mkdir(tempDir, { recursive: true });
     await Bun.write(tempFile, generatedCode);
 
     try {
-        const proc = Bun.spawn(["bun", "build", tempFile, "--compile", "--outfile", `${projectDir}/${name}`], {
+        const proc = Bun.spawn(["bun", "build", tempFile, "--compile", "--outfile", binary], {
             stdio: ["inherit", "inherit", "inherit"],
         });
         await proc.exited;
@@ -44,11 +50,12 @@ export async function buildCli(config: ResolvedConfig) {
             throw new Error(`Build process exited with code ${proc.exitCode}`);
         }
 
-        await signBinary(`${projectDir}/${name}`);
+        await signBinary(binary);
         console.log(`Successfully built ${name}`);
     } finally {
-        // The entry file may already be gone; nothing to clean up then.
+        // Nothing to clean up if the file is already gone; keep .crew/ if something else is in it.
         await unlink(tempFile).catch(() => {});
+        await rmdir(tempDir).catch(() => {});
     }
 }
 

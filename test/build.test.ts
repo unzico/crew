@@ -65,4 +65,17 @@ describe("build command", () => {
         );
         expect(existsSync(join(fixtureDir, "conflict-cli"))).toBe(false);
     });
+
+    it("should find the project root from a subdirectory and clean up its temporary files", async () => {
+        const fixtureDir = join(import.meta.dir, "fixtures/zero-config");
+        const binary = join(fixtureDir, "zero-cli");
+        binaries.push(binary);
+        if (existsSync(binary)) unlinkSync(binary);
+
+        expect((await crewBuild(join(fixtureDir, "src"))).exitCode).toBe(0);
+
+        expect(existsSync(binary)).toBe(true);
+        expect(existsSync(join(fixtureDir, "src/zero-cli"))).toBe(false);
+        expect(existsSync(join(fixtureDir, ".crew"))).toBe(false);
+    });
 });
