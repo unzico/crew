@@ -17,8 +17,9 @@ const manifest: CommandManifest = {
 describe("generateEntry", () => {
     const code = generateEntry(manifest, { "greet.ts": "/project/src/greet.ts" }, "/crew/dist/runtime.js");
 
-    it("imports the runtime", () => {
-        expect(code).toContain(`import { run } from "/crew/dist/runtime.js";`);
+    it("runs the CLI through the runtime's entry point", () => {
+        expect(code).toContain(`import { main } from "/crew/dist/runtime.js";`);
+        expect(code).toContain("await main(manifest, {");
     });
 
     it("loads each module with a dynamic import of a literal path", () => {

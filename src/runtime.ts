@@ -7,6 +7,19 @@ import { toKebabCase } from "./naming";
 export type ModuleLoaders = Record<string, () => Promise<Record<string, unknown>>>;
 
 /**
+ * Entry point of every generated CLI: runs it, and reports a failing command
+ * as a single `error:` line on stderr with exit code 1, like commander's own usage errors.
+ */
+export async function main(manifest: CommandManifest, loaders: ModuleLoaders) {
+    try {
+        await run(manifest, loaders);
+    } catch (error) {
+        console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
+        process.exitCode = 1;
+    }
+}
+
+/**
  * Runs the CLI described by `manifest` and resolves once the invoked command has finished.
  * Only the module of the command that is invoked is loaded. This module is bundled into every generated CLI.
  */
