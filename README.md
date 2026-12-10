@@ -102,6 +102,13 @@ here `my-cli`. Now you can run your new CLI:
 # Output: Created user Alice!
 ```
 
+To call it by its name from anywhere, install it:
+
+```bash
+bunx crew install
+my-cli create-user "Bob"
+```
+
 ## Usage
 
 ### Structure maps to Commands
@@ -156,6 +163,9 @@ export default defineConfig({
 
 During a build, `crew` writes temporary files to `.crew/` and removes them afterwards.
 
+`crew` works with the project around the current directory. To use another one, pass `--project <dir>` before the
+command, e.g. `crew --project ../my-cli build`.
+
 ### Development
 
 `crew dev` runs your CLI from source. Everything after `dev` goes to your CLI, `--help` included:
@@ -178,8 +188,19 @@ bunx crew unlink   # removes it again
 Commands run in the directory you call them from. If `~/.local/bin` is not on your `PATH`, `crew link` tells you how
 to add it. Linking works on macOS and Linux.
 
-`crew` works with the project around the current directory. To use another one, pass `--project <dir>` before the
-command, e.g. `crew --project ../my-cli build`.
+### Installing
+
+`crew install` builds the CLI and copies the binary to `~/.local/bin/my-cli`. Run it again after changes to update the
+installed binary, and remove it with `crew uninstall`:
+
+```bash
+bunx crew install
+bunx crew uninstall
+```
+
+`~/.local/bin` is the same place `crew link` uses, so installing replaces a linked CLI and linking replaces an
+installed one. `crew` never replaces or removes a file there that it did not create. Like linking, installing works on
+macOS and Linux, and `crew` tells you if `~/.local/bin` is not on your `PATH` yet.
 
 ### Arguments & Options
 
