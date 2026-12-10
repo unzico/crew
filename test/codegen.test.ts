@@ -27,6 +27,13 @@ describe("generateEntry", () => {
         expect(code).not.toContain(`import * as`);
     });
 
+    it("embeds shell scripts as text", () => {
+        const withScript = generateEntry(manifest, { "backup.sh": "/project/src/backup.sh" }, "/crew/dist/runtime.js");
+        expect(withScript).toContain(
+            `"backup.sh": () => import("/project/src/backup.sh", { with: { type: "text" } }),`,
+        );
+    });
+
     it("embeds the manifest so that it evaluates to the same data", async () => {
         const start = code.indexOf("const manifest = ") + "const manifest = ".length;
         const json = code.slice(start, code.indexOf(";\n", start));

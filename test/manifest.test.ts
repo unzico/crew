@@ -40,7 +40,7 @@ describe("createManifest", () => {
 
     it("lets the root index file configure the root command", () => {
         const manifest = createManifest("cli", [analyzed("index.ts", "export default function (name: string) {}")]);
-        expect(manifest.action?.argument?.name).toBe("name");
+        expect(manifest.action).toMatchObject({ kind: "function", argument: { name: "name" } });
         expect(manifest.subcommands).toEqual([]);
     });
 
@@ -68,6 +68,15 @@ describe("createManifest", () => {
                 subcommands: [],
             },
         ]);
+    });
+
+    it("runs shell scripts as a whole, without analyzing them", () => {
+        const manifest = createManifest("cli", [{ file: "db/backup.sh" }]);
+        expect(manifest.subcommands[0]?.subcommands[0]).toEqual({
+            name: "backup",
+            action: { kind: "script", module: "db/backup.sh" },
+            subcommands: [],
+        });
     });
 });
 

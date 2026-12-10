@@ -33,6 +33,8 @@ describe("discoverCommandFiles", () => {
             projectDir = await mkdtemp(join(tmpdir(), "crew-discover-"));
             const files = [
                 "deploy.ts",
+                "backup.sh",
+                "backup.test.sh",
                 "deploy.test.ts",
                 "deploy.spec.js",
                 "deploy.config.ts",
@@ -53,7 +55,7 @@ describe("discoverCommandFiles", () => {
         });
 
         it("skips node_modules, dotfiles and files with a second extension", async () => {
-            expect(await discoverCommandFiles(projectDir)).toEqual(["deploy.ts"]);
+            expect(await discoverCommandFiles(projectDir)).toEqual(["backup.sh", "deploy.ts"]);
         });
     });
 });

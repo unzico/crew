@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import type { ValueType } from "./analyze";
-import type { ArgumentSpec, CommandAction, CommandManifest, OptionSpec } from "./manifest";
+import type { ArgumentSpec, CommandManifest, FunctionAction, OptionSpec, ScriptAction } from "./manifest";
 import { toKebabCase } from "./naming";
 
 /** Loads the command modules on demand, keyed like `CommandAction.module`. */
@@ -39,16 +39,20 @@ function configureCommand(command: Command, manifest: CommandManifest, loaders: 
         command.description(manifest.description);
     }
 
-    if (manifest.action) {
-        configureAction(command, manifest.action, loaders);
+    if (manifest.action?.kind === "function") {
+        configureFunction(command, manifest.action, loaders);
+    } else if (manifest.action?.kind === "script") {
+        configureScript(command, manifest.action, loaders);
     }
 
+    // Options before a subcommand belong to the parent; scripts need this to receive theirs unchanged.
+    command.enablePositionalOptions();
     for (const subcommand of manifest.subcommands) {
         configureCommand(command.command(subcommand.name), subcommand, loaders);
     }
 }
 
-function configureAction(command: Command, action: CommandAction, loaders: ModuleLoaders) {
+function configureFunction(command: Command, action: FunctionAction, loaders: ModuleLoaders) {
     command.argument(argumentSyntax(action.argument));
 
     for (const option of action.options) {
@@ -56,10 +60,7 @@ function configureAction(command: Command, action: CommandAction, loaders: Modul
     }
 
     command.action(async (args: string | string[] | undefined, options: Record<string, unknown>) => {
-        const load = loaders[action.module];
-        if (!load) throw new Error(`No module loader for ${action.module}`);
-
-        const handler = (await load()).default;
+        const handler = (await load(loaders, action.module)).default;
         if (typeof handler !== "function") {
             throw new Error(`The default export of ${action.module} is not a function`);
         }
@@ -67,6 +68,31 @@ function configureAction(command: Command, action: CommandAction, loaders: Modul
         coerceOptions(options, action.options);
         await handler.call({ options }, coerceArgument(args, action.argument), options);
     });
+}
+
+/**
+ * A script receives everything after the command name unchanged, `--help` included,
+ * and its exit code becomes the CLI's exit code.
+ */
+function configureScript(command: Command, action: ScriptAction, loaders: ModuleLoaders) {
+    command.argument("[args...]").helpOption(false).allowUnknownOption().passThroughOptions();
+
+    command.action(async (args: string[]) => {
+        const script = (await load(loaders, action.module)).default;
+        if (typeof script !== "string") throw new Error(`${action.module} was not loaded as text`);
+
+        // `bash -c` sets $0 to the argument after the script, and $1, $2, … to the rest.
+        const proc = Bun.spawn(["bash", "-c", script, action.module, ...args], {
+            stdio: ["inherit", "inherit", "inherit"],
+        });
+        process.exitCode = await proc.exited;
+    });
+}
+
+function load(loaders: ModuleLoaders, module: string) {
+    const loader = loaders[module];
+    if (!loader) throw new Error(`No module loader for ${module}`);
+    return loader();
 }
 
 /** Lists and tuples take any number of values; a single value is required unless its parameter is optional. */

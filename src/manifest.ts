@@ -1,4 +1,5 @@
 import type { ArgumentMetadata, CommandMetadata, OptionMetadata } from "./analyze";
+import { isShellScript, withoutExtension } from "./discover";
 import { CrewError } from "./errors";
 import { toKebabCase } from "./naming";
 
@@ -9,7 +10,7 @@ export type ArgumentSpec = ArgumentMetadata;
 export type OptionSpec = OptionMetadata;
 
 /** What runs a command. */
-export type CommandAction = FunctionAction;
+export type CommandAction = FunctionAction | ScriptAction;
 
 /** A module whose default export runs the command, and the arguments and options it accepts. */
 export type FunctionAction = {
@@ -18,6 +19,13 @@ export type FunctionAction = {
     module: string;
     argument?: ArgumentSpec;
     options: OptionSpec[];
+};
+
+/** A shell script that runs the command with `bash`. It receives all arguments unchanged. */
+export type ScriptAction = {
+    kind: "script";
+    /** Key of the script in the loaders passed to the runtime; its module's default export is the script's text. */
+    module: string;
 };
 
 /** A command and its subcommands. Plain data, so it can be embedded in the generated entry as JSON. */
@@ -33,14 +41,15 @@ export type CommandManifest = {
 export type AnalyzedFile = {
     /** Path relative to the base directory, e.g. `db/migrate.ts`. Used as module key. */
     file: string;
-    meta: CommandMetadata;
+    /** Missing for shell scripts, which are not analyzed. */
+    meta?: CommandMetadata;
 };
 
 /**
  * Builds the command tree from the files of the base directory, in the order given:
  * directories become command groups, `index` files configure their directory's command,
- * and every other file becomes a command. A file's default export runs its command;
- * other exports are ignored.
+ * and every other file becomes a command. A module's default export runs its command,
+ * other exports are ignored; a shell script runs as a whole.
  *
  * @throws {CrewError} if two files or directories define the same command,
  * if a file or directory name is no valid command name, or if a file has no default export.
@@ -71,7 +80,7 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
         return subcommand;
     };
 
-    const setAction = (command: CommandManifest, action: CommandAction, description: string | undefined) => {
+    const setAction = (command: CommandManifest, action: CommandAction, description?: string) => {
         const source = action.module;
         if (command.action) throw conflict(command, command.action.module, source);
 
@@ -81,14 +90,9 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
     };
 
     for (const { file, meta } of files) {
-        const parts = file.replace(/\.(ts|js)$/, "").split("/");
+        const parts = withoutExtension(file).split("/");
         assertValidNames(file, parts);
-        if (!meta.hasDefault) {
-            throw new CrewError(
-                `Error: ${file} has no default export, so it is no command.\n` +
-                    'Export the command function as default, or prefix the file with "_" to exclude it.',
-            );
-        }
+        const action = createAction(file, meta);
         const fileName = parts.pop()!;
 
         let command = root;
@@ -107,14 +111,23 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
-        setAction(
-            command,
-            { kind: "function", module: file, argument: meta.argument, options: meta.options },
-            meta.description,
-        );
+        setAction(command, action, meta?.description);
     }
 
     return root;
+}
+
+function createAction(file: string, meta: CommandMetadata | undefined): CommandAction {
+    if (isShellScript(file)) {
+        return { kind: "script", module: file };
+    }
+    if (!meta?.hasDefault) {
+        throw new CrewError(
+            `Error: ${file} has no default export, so it is no command.\n` +
+                'Export the command function as default, or prefix the file with "_" to exclude it.',
+        );
+    }
+    return { kind: "function", module: file, argument: meta.argument, options: meta.options };
 }
 
 /** Names must start with a letter or digit and may contain letters, digits, `-` and `_`. */

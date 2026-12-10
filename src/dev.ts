@@ -1,4 +1,5 @@
 import type { ResolvedConfig } from "./config";
+import { isShellScript } from "./discover";
 import { readCliSource } from "./project";
 import { main, type ModuleLoaders } from "./runtime";
 
@@ -9,7 +10,10 @@ import { main, type ModuleLoaders } from "./runtime";
 export async function runDev(config: ResolvedConfig, args: string[]) {
     const { manifest, modules } = await readCliSource(config);
     const loaders: ModuleLoaders = Object.fromEntries(
-        Object.entries(modules).map(([key, path]) => [key, () => import(path)]),
+        Object.entries(modules).map(([key, path]) => [
+            key,
+            () => (isShellScript(key) ? import(path, { with: { type: "text" } }) : import(path)),
+        ]),
     );
 
     await main(manifest, loaders, [process.execPath, manifest.name, ...args]);
