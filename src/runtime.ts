@@ -59,9 +59,9 @@ function configureAction(command: Command, action: CommandAction, loaders: Modul
         const load = loaders[action.module];
         if (!load) throw new Error(`No module loader for ${action.module}`);
 
-        const handler = (await load())[action.exportName];
+        const handler = (await load()).default;
         if (typeof handler !== "function") {
-            throw new Error(`${action.module} does not export a function named ${action.exportName}`);
+            throw new Error(`The default export of ${action.module} is not a function`);
         }
 
         coerceOptions(options, action.options);
