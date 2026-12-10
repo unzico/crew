@@ -16,7 +16,7 @@ This library requires [Bun](https://bun.sh) to work.
 - 📂 **File-system Routing**: Your folder structure IS your command structure.
 - 🎩 **Type-Safe Options**: Define options as TypeScript types—flags are generated automatically.
 - 🛡️ **Auto-Coercion**: Arguments are automatically cast to their declared TypeScript types (numbers, booleans).
-- 📝 **Self-Documentation**: JSDoc comments automatically become CLI help text.
+- 📝 **Self-Documentation**: JSDoc comments and script headers automatically become CLI help text.
 - 🐚 **Shell Scripts**: Drop a `.sh` file into the folder and it becomes a command, too.
 - ⏱️ **Dev Mode**: Run your CLI straight from source with `crew dev`, no build step in between.
 - ⚡ **Zero Config**: One file per command; just export a function as default.
@@ -236,6 +236,10 @@ HELLO WORLD!
 A `.sh` file becomes a command just like a `.ts` file. `src/db/backup.sh`:
 
 ```bash
+#!/usr/bin/env bash
+# Back up the database into a file.
+#
+# Usage: my-cli db backup [file]
 pg_dump "$DATABASE_URL" > "${1:-backup.sql}"
 ```
 
@@ -243,6 +247,8 @@ pg_dump "$DATABASE_URL" > "${1:-backup.sql}"
 my-cli db backup today.sql
 ```
 
+- The first paragraph of the comment at the top becomes the help text, here "Back up the database into a file.".
+  A blank `#` line ends it, so notes like the usage line stay out of the help.
 - The script runs with `bash`, in the directory you call the CLI from.
 - It receives everything after the command name unchanged, `--help` included, as `$1`, `$2`, …
 - Its exit code becomes the exit code of the CLI.
@@ -251,7 +257,7 @@ my-cli db backup today.sql
 
 ### Generated Help Text
 
-`crew` automatically generates the help menu from your JSDoc comments:
+`crew` automatically generates the help menu from your JSDoc comments, and from the header comments of shell scripts:
 
 ```bash
 $ ./my-cli greet --help
