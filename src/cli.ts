@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 import { Command } from "commander";
-import * as ts from "typescript";
 import { watch } from "node:fs";
 import { unlink } from "node:fs/promises";
 import type { Config } from "./index";
+import { analyzeCommandFile } from "./analyze";
 
 const program = new Command();
 
@@ -186,7 +186,7 @@ async function buildCLI(entryVal: string | undefined, options: { baseDir?: strin
         const fullPath = `${baseDir}/${file}`;
         const fileVar = `mod_${fileCounter}_${cleanPath.replace(/[^a-zA-Z0-9]/g, "_")}`;
         const fileContent = await Bun.file(fullPath).text();
-        const meta = extractMetadata(fullPath, fileContent);
+        const meta = analyzeCommandFile(fullPath, fileContent);
 
         importStatements.push(`import * as ${fileVar} from "${fullPath}";`);
 
@@ -397,157 +397,6 @@ async function signBinary(binaryPath: string) {
     if (proc.exitCode !== 0) {
         throw new Error(`Signing ${binaryPath} failed: ${stderr.trim()}`);
     }
-}
-
-function extractMetadata(fileName: string, content: string) {
-    const sourceFile = ts.createSourceFile(fileName, content, ts.ScriptTarget.Latest, true);
-    const meta: { flags: any[]; arguments: any[]; hasDefault: boolean; descriptions: Record<string, string> } = {
-        flags: [],
-        arguments: [],
-        hasDefault: false,
-        descriptions: {},
-    };
-
-    function visit(node: ts.Node) {
-        if (ts.isExportAssignment(node)) {
-            meta.hasDefault = true;
-        }
-        if (ts.isFunctionDeclaration(node) && node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-            let functionName = node.name?.text || "default";
-
-            // Check if it's a default export
-            if (node.modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) {
-                meta.hasDefault = true;
-                functionName = "default";
-            }
-
-            // Extract Description
-            const fullText = sourceFile.getFullText();
-            const ranges = ts.getLeadingCommentRanges(fullText, node.getFullStart());
-            if (ranges && ranges.length > 0) {
-                // Use the last comment range before the node (usually the JSDoc)
-                const range = ranges[ranges.length - 1];
-                if (range) {
-                    const comment = fullText.substring(range.pos, range.end);
-                    if (comment.startsWith("/**")) {
-                        const cleanDescription = comment
-                            .replace(/^\/\*\*/, "")
-                            .replace(/\*\/$/, "")
-                            .replace(/\* /g, "")
-                            // Remove lines starting with @ (JSDoc tags)
-                            .split("\n")
-                            .map((l) => l.trim())
-                            .filter((l) => l && !l.startsWith("@") && l !== "*")
-                            .join(" ");
-
-                        if (cleanDescription) {
-                            meta.descriptions[functionName] = cleanDescription;
-                        }
-                    }
-                }
-            }
-
-            // Extract argument info (first parameter)
-            if (node.parameters.length > 0) {
-                const firstParam = node.parameters[0]!;
-                const paramName = firstParam.name.getText();
-                let paramType = "string"; // default
-                let isArray = false;
-                let elementType: string | undefined;
-                let tupleTypes: string[] = [];
-
-                if (firstParam.type) {
-                    if (firstParam.type.kind === ts.SyntaxKind.NumberKeyword) paramType = "number";
-                    else if (firstParam.type.kind === ts.SyntaxKind.BooleanKeyword) paramType = "boolean";
-                    else if (firstParam.type.kind === ts.SyntaxKind.ArrayType) {
-                        paramType = "array";
-                        isArray = true;
-                        const arrayType = firstParam.type as ts.ArrayTypeNode;
-                        if (arrayType.elementType.kind === ts.SyntaxKind.NumberKeyword) elementType = "number";
-                        else if (arrayType.elementType.kind === ts.SyntaxKind.BooleanKeyword) elementType = "boolean";
-                        else elementType = "string";
-                    } else if (ts.isArrayTypeNode(firstParam.type)) {
-                        // Should be covered by SyntaxKind.ArrayType usually, but fail safe
-                        paramType = "array";
-                        isArray = true;
-                        elementType = "string";
-                    } else if (
-                        ts.isTypeReferenceNode(firstParam.type) &&
-                        firstParam.type.typeName.getText() === "Array"
-                    ) {
-                        paramType = "array";
-                        isArray = true;
-                        if (firstParam.type.typeArguments && firstParam.type.typeArguments.length > 0) {
-                            const arg = firstParam.type.typeArguments[0];
-                            if (arg && arg.kind === ts.SyntaxKind.NumberKeyword) elementType = "number";
-                            else if (arg && arg.kind === ts.SyntaxKind.BooleanKeyword) elementType = "boolean";
-                            else elementType = "string";
-                        } else {
-                            elementType = "string";
-                        }
-                    } else if (ts.isTupleTypeNode(firstParam.type)) {
-                        paramType = "tuple";
-                        tupleTypes = firstParam.type.elements.map((el) => {
-                            if (el.kind === ts.SyntaxKind.NumberKeyword) return "number";
-                            if (el.kind === ts.SyntaxKind.BooleanKeyword) return "boolean";
-                            return "string";
-                        });
-                    }
-                }
-
-                const isRequired = !firstParam.questionToken && !firstParam.initializer;
-
-                meta.arguments.push({
-                    functionName,
-                    name: paramName,
-                    type: paramType,
-                    elementType,
-                    tupleTypes,
-                    isRequired,
-                });
-            }
-
-            if (node.parameters.length >= 2) {
-                const flagsParam = node.parameters[1]!;
-                if (flagsParam.type && ts.isTypeLiteralNode(flagsParam.type)) {
-                    flagsParam.type.members.forEach((member) => {
-                        if (ts.isPropertySignature(member)) {
-                            const flagName = member.name.getText();
-                            let flagType = "string";
-                            if (member.type) {
-                                if (member.type.kind === ts.SyntaxKind.BooleanKeyword) flagType = "boolean";
-                                else if (member.type.kind === ts.SyntaxKind.NumberKeyword) flagType = "number";
-                            }
-
-                            const fullText = sourceFile.getFullText();
-                            const memberStart = member.getFullStart();
-                            const nameStart = member.name.getStart();
-                            const commentRange = fullText.substring(memberStart, nameStart).trim();
-
-                            const description = commentRange
-                                .replace(/^\/\*\*/, "")
-                                .replace(/\*\/$/, "")
-                                .replace(/\*/g, "")
-                                .split("\n")
-                                .map((l) => l.trim())
-                                .filter(Boolean)
-                                .join(" ");
-
-                            meta.flags.push({
-                                functionName,
-                                name: flagName,
-                                type: flagType,
-                                description,
-                            });
-                        }
-                    });
-                }
-            }
-        }
-        ts.forEachChild(node, visit);
-    }
-    visit(sourceFile);
-    return meta;
 }
 
 function toKebabCase(str: string) {
