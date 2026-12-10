@@ -4,7 +4,6 @@ import { buildCli } from "./build";
 import { findProjectDir, resolveConfig, type ResolvedConfig } from "./config";
 import { runDev } from "./dev";
 import { CrewError } from "./errors";
-import { watchAndBuild } from "./watch";
 
 const program = new Command();
 
@@ -25,21 +24,10 @@ program
     .command("build")
     .description("Build the CLI into a standalone executable")
     .action(async () => {
-        await runBuild();
-    });
-
-program
-    .command("watch <glob>")
-    .description("Watch for changes and rebuild the CLI")
-    .action(async (globPattern: string) => {
-        await watchAndBuild(globPattern, runBuild);
+        await withProject(buildCli);
     });
 
 program.parse(process.argv);
-
-function runBuild() {
-    return withProject(buildCli);
-}
 
 /** Runs `task` for the project around the working directory; expected failures are printed and end the process. */
 async function withProject(task: (config: ResolvedConfig) => Promise<void>) {
