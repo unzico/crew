@@ -1,5 +1,5 @@
 import type { ArgumentMetadata, CommandMetadata, OptionMetadata } from "./analyze";
-import { isShellScript, withoutExtension } from "./discover";
+import { withoutExtension } from "./discover";
 import { CrewError } from "./errors";
 import { toKebabCase } from "./naming";
 
@@ -37,13 +37,15 @@ export type CommandManifest = {
     subcommands: CommandManifest[];
 };
 
-/** A command file and the metadata read from it. */
+/** A command file and what crew read from it. */
 export type AnalyzedFile = {
     /** Path relative to the base directory, e.g. `db/migrate.ts`. Used as module key. */
     file: string;
-    /** Missing for shell scripts, which are not analyzed. */
-    meta?: CommandMetadata;
-};
+} & (
+    | { kind: "module"; meta: CommandMetadata }
+    /** `description` comes from the script's header comment. */
+    | { kind: "script"; description?: string }
+);
 
 /**
  * Builds the command tree from the files of the base directory, in the order given:
@@ -89,10 +91,11 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
         sources.set(command, source);
     };
 
-    for (const { file, meta } of files) {
+    for (const analyzed of files) {
+        const { file } = analyzed;
         const parts = withoutExtension(file).split("/");
         assertValidNames(file, parts);
-        const action = createAction(file, meta);
+        const action = createAction(analyzed);
         const fileName = parts.pop()!;
 
         let command = root;
@@ -111,17 +114,20 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
-        setAction(command, action, meta?.description);
+        setAction(command, action, analyzed.kind === "module" ? analyzed.meta.description : analyzed.description);
     }
 
     return root;
 }
 
-function createAction(file: string, meta: CommandMetadata | undefined): CommandAction {
-    if (isShellScript(file)) {
+function createAction(analyzed: AnalyzedFile): CommandAction {
+    const { file } = analyzed;
+    if (analyzed.kind === "script") {
         return { kind: "script", module: file };
     }
-    if (!meta?.hasDefault) {
+
+    const { meta } = analyzed;
+    if (!meta.hasDefault) {
         throw new CrewError(
             `Error: ${file} has no default export, so it is no command.\n` +
                 'Export the command function as default, or prefix the file with "_" to exclude it.',

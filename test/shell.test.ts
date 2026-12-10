@@ -76,4 +76,13 @@ describe.each(runners)("shell commands through %s", (_, run) => {
             expect(help).toContain(`  ${command}`);
         }
     });
+
+    it("are described by their header comment in the help", async () => {
+        expect((await run(tempDir, "--help")).output).toMatch(
+            /args \[args\.\.\.\] +Prints the number of arguments and each argument\.\n/,
+        );
+        expect((await run(tempDir, "help", "db")).output).toMatch(
+            /backup \[args\.\.\.\] +Back up the database into a file\.\n/,
+        );
+    });
 });
