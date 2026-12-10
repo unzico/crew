@@ -1,6 +1,6 @@
 import { analyzeCommandFiles } from "./analyze";
 import type { ResolvedConfig } from "./config";
-import { discoverCommandFiles } from "./discover";
+import { discoverCommandFiles, isShellScript } from "./discover";
 import { CrewError } from "./errors";
 import { createManifest, type CommandManifest } from "./manifest";
 
@@ -27,10 +27,10 @@ export async function readCliSource(config: ResolvedConfig): Promise<CliSource> 
     }
 
     const modules = Object.fromEntries(files.map((file) => [file, `${commandsDir}/${file}`]));
-    const metadata = analyzeCommandFiles(Object.values(modules));
+    const metadata = analyzeCommandFiles(files.filter((file) => !isShellScript(file)).map((file) => modules[file]!));
     const manifest = createManifest(
         name,
-        files.map((file) => ({ file, meta: metadata.get(modules[file]!)! })),
+        files.map((file) => ({ file, meta: metadata.get(modules[file]!) })),
     );
 
     return { manifest, modules };

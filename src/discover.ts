@@ -1,3 +1,6 @@
+/** Extensions of command files: TypeScript and JavaScript modules, and shell scripts. */
+const COMMAND_FILE_EXTENSION = /\.(ts|js|sh)$/;
+
 /**
  * Finds the command files in `commandsDir`, as sorted paths relative to it.
  *
@@ -7,7 +10,7 @@
  */
 export async function discoverCommandFiles(commandsDir: string): Promise<string[]> {
     const files: string[] = [];
-    const glob = new Bun.Glob("**/*.{ts,js}");
+    const glob = new Bun.Glob("**/*.{ts,js,sh}");
 
     for await (const file of glob.scan({ cwd: commandsDir, dot: false })) {
         if (isCommandFile(file)) {
@@ -26,5 +29,14 @@ function isCommandFile(file: string) {
     }
 
     const fileName = segments[segments.length - 1]!;
-    return !fileName.replace(/\.(ts|js)$/, "").includes(".");
+    return !withoutExtension(fileName).includes(".");
+}
+
+/** `db/migrate.ts` → `db/migrate`. */
+export function withoutExtension(file: string) {
+    return file.replace(COMMAND_FILE_EXTENSION, "");
+}
+
+export function isShellScript(file: string) {
+    return file.endsWith(".sh");
 }

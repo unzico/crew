@@ -2,7 +2,7 @@
 
 **Build your own CLI in minutes using only files.**
 
-`crew` turns your TypeScript file structure into a fully functional CLI.
+`crew` turns your TypeScript files and shell scripts into a fully functional CLI.
 Stop writing boilerplate configuration and focus on your logic.
 
 > `crew` is currently in BETA. Please report any issues you may encounter.
@@ -17,6 +17,7 @@ This library requires [Bun](https://bun.sh) to work.
 - 🎩 **Type-Safe Options**: Define options as TypeScript types—flags are generated automatically.
 - 🛡️ **Auto-Coercion**: Arguments are automatically cast to their declared TypeScript types (numbers, booleans).
 - 📝 **Self-Documentation**: JSDoc comments automatically become CLI help text.
+- 🐚 **Shell Scripts**: Drop a `.sh` file into the folder and it becomes a command, too.
 - ⏱️ **Dev Mode**: Run your CLI straight from source with `crew dev`, no build step in between.
 - ⚡ **Zero Config**: One file per command; just export a function as default.
 
@@ -105,8 +106,8 @@ here `my-cli`. Now you can run your new CLI:
 
 ### Structure maps to Commands
 
-`crew` intuitively maps your `src` directory to CLI commands. Each command is one file,
-and the function it exports as `default` runs the command.
+`crew` intuitively maps your `src` directory to CLI commands. Each command is one file: either a TypeScript or
+JavaScript file whose `default` export runs the command, or a [shell script](#shell-scripts).
 
 - **Named Files** (`create.ts`) -> `my-cli create`
 - **Directories** (`db/`) -> `my-cli db ...`
@@ -116,6 +117,7 @@ and the function it exports as `default` runs the command.
 src/
 ├── index.ts          # -> my-cli
 ├── user.ts           # -> my-cli user
+├── deploy.sh         # -> my-cli deploy
 └── db/
     ├── index.ts      # -> my-cli db
     └── migrate.ts    # -> my-cli db migrate
@@ -228,6 +230,24 @@ Try it out:
 $ bunx crew dev greet hello --loud --name=World
 HELLO WORLD!
 ```
+
+### Shell Scripts
+
+A `.sh` file becomes a command just like a `.ts` file. `src/db/backup.sh`:
+
+```bash
+pg_dump "$DATABASE_URL" > "${1:-backup.sql}"
+```
+
+```bash
+my-cli db backup today.sql
+```
+
+- The script runs with `bash`, in the directory you call the CLI from.
+- It receives everything after the command name unchanged, `--help` included, as `$1`, `$2`, …
+- Its exit code becomes the exit code of the CLI.
+- `crew build` embeds the script in the binary, so the binary runs without the source files. For the same reason,
+  a script cannot `source` files next to it.
 
 ### Generated Help Text
 
