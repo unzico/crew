@@ -362,6 +362,7 @@ ${setupStatements.join("\n")}
         await proc.exited;
 
         if (proc.exitCode === 0) {
+            await signBinary(config.name || "cli");
             console.log(`Successfully built ${config.name || "cli"}`);
         } else {
             console.error(`Build failed with code ${proc.exitCode}`);
@@ -377,6 +378,24 @@ ${setupStatements.join("\n")}
         } catch (e) {
             // Ignore error if file doesn't exist
         }
+    }
+}
+
+/**
+ * Re-signs the binary with an ad-hoc signature on macOS.
+ * Recent macOS versions kill binaries that only carry the linker signature `bun build --compile` produces.
+ */
+async function signBinary(binaryPath: string) {
+    if (process.platform !== "darwin") return;
+
+    const proc = Bun.spawn(["codesign", "--force", "--sign", "-", binaryPath], {
+        stdio: ["ignore", "ignore", "pipe"],
+    });
+    const stderr = await new Response(proc.stderr).text();
+    await proc.exited;
+
+    if (proc.exitCode !== 0) {
+        throw new Error(`Signing ${binaryPath} failed: ${stderr.trim()}`);
     }
 }
 
