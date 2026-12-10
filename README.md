@@ -18,7 +18,7 @@ This library requires [Bun](https://bun.sh) to work.
 - 🛡️ **Auto-Coercion**: Arguments are automatically cast to their declared TypeScript types (numbers, booleans).
 - 📝 **Self-Documentation**: JSDoc comments automatically become CLI help text.
 - ⏱️ **Watch Mode**: Instant feedback while you develop with `crew watch`.
-- ⚡ **Zero Config**: Just export a function.
+- ⚡ **Zero Config**: One file per command; just export a function as default.
 
 ## Get Started
 
@@ -95,7 +95,8 @@ Now you can run your new CLI:
 
 ### Structure maps to Commands
 
-`crew` intuitively maps your `src` directory to CLI commands.
+`crew` intuitively maps your `src` directory to CLI commands. Each command is one file,
+and the function it exports as `default` runs the command.
 
 - **Named Files** (`create.ts`) -> `mycli create`
 - **Directories** (`db/`) -> `mycli db ...`
@@ -121,7 +122,8 @@ src/
 #### Naming rules
 
 Command names may contain letters, digits, `-` and `_`, and are converted to kebab-case (`createUser.ts` -> `create-user`).
-The build stops with an error if a name is invalid, or if two files define the same command, such as `db.ts` next to a `db/` directory.
+The build stops with an error if a name is invalid, if a command file has no default export,
+or if two files define the same command, such as `db.ts` next to a `db/` directory.
 
 ### Development: Watch Mode
 
