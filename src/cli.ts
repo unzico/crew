@@ -4,6 +4,7 @@ import { watch } from "node:fs";
 import { unlink } from "node:fs/promises";
 import type { Config } from "./index";
 import { analyzeCommandFile } from "./analyze";
+import { discoverCommandFiles } from "./discover";
 
 const program = new Command();
 
@@ -122,15 +123,10 @@ async function buildCLI(entryVal: string | undefined, options: { baseDir?: strin
 
     const baseDir = config.baseDir?.startsWith("/") ? config.baseDir : `${entryDir}/${config.baseDir}`;
 
-    const files: string[] = [];
-    const glob = new Bun.Glob("**/*.{ts,js}");
+    let files: string[] = [];
 
     try {
-        for await (const file of glob.scan({ cwd: baseDir })) {
-            if (!file.startsWith("_") && !file.includes("/_") && !file.endsWith(".d.ts")) {
-                files.push(file);
-            }
-        }
+        files = await discoverCommandFiles(baseDir);
     } catch (e) {
         console.error(`Error searching for files in ${baseDir}:`);
         console.error(e);
@@ -156,9 +152,6 @@ async function buildCLI(entryVal: string | undefined, options: { baseDir?: strin
 
     // FILE COUNTER for uniqueness of file metadata variables
     let fileCounter = 0;
-
-    // Sort files to process directories before leaves roughly, though logic should handle any order
-    files.sort();
 
     for (const file of files) {
         fileCounter++; // Increment file counter for each file
