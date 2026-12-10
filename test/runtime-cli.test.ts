@@ -7,7 +7,14 @@ const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "runtime-cli");
 
 async function runCli(...args: string[]) {
-    const proc = Bun.spawn([TEST_CLI_BIN, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    return runCliWithEnv({}, ...args);
+}
+
+async function runCliWithEnv(env: Record<string, string>, ...args: string[]) {
+    const proc = Bun.spawn([TEST_CLI_BIN, ...args], {
+        env: { ...process.env, ...env },
+        stdio: ["ignore", "pipe", "pipe"],
+    });
     const [output, errorOutput] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),
@@ -66,5 +73,12 @@ describe("generated CLI", () => {
         const { errorOutput, exitCode } = await runCli("fail-with-value");
         expect(exitCode).toBe(1);
         expect(errorOutput).toBe("error: plain string\n");
+    });
+
+    it("adds the stack trace when CREW_DEBUG is set", async () => {
+        const { errorOutput, exitCode } = await runCliWithEnv({ CREW_DEBUG: "1" }, "fail");
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toStartWith("error: Could not reach the server\nError: Could not reach the server\n");
+        expect(errorOutput).toContain("    at ");
     });
 });
