@@ -165,12 +165,6 @@ bunx crew dev --help
 
 Nothing is compiled, so every run sees your latest changes. Commands behave as in the built binary.
 
-If you'd rather keep a built binary up to date, the watch command rebuilds it whenever you make changes:
-
-```bash
-bunx crew watch "src/**/*.ts"
-```
-
 ### Arguments & Options
 
 Simply export a function as default, either as `function` or as arrow function. The first parameter receives the
