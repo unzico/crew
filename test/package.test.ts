@@ -28,9 +28,13 @@ describe("published package", () => {
         if (!tarball) throw new Error("bun pm pack produced no tarball");
 
         await Bun.write(join(appDir, "package.json"), JSON.stringify({ name: "app", private: true }));
+        // string[] and Partial come from TypeScript's library files, which the installed crew has to ship.
         await Bun.write(
             join(appDir, "src/index.ts"),
-            "export default function (name: string) { console.log(`Hello, ${name}!`); }",
+            `export default function (names: string[], options: Partial<{ loud: boolean }>) {
+                const text = \`Hello, \${names.join(" and ")}!\`;
+                console.log(options.loud ? text.toUpperCase() : text);
+            }`,
         );
         await exec(["bun", "add", "--dev", join(workDir, tarball)], appDir);
     });
@@ -47,6 +51,7 @@ describe("published package", () => {
     it("builds a working CLI", async () => {
         await exec([join(appDir, "node_modules/.bin/crew"), "build"], appDir);
         expect(await exec([join(appDir, "app"), "Ada"], appDir)).toBe("Hello, Ada!\n");
+        expect(await exec([join(appDir, "app"), "Ada", "Bob", "--loud"], appDir)).toBe("HELLO, ADA AND BOB!\n");
     });
 
     it("loads a crew.config.ts that imports defineConfig from crew", async () => {

@@ -155,9 +155,19 @@ bunx crew watch "src/**/*.ts"
 
 ### Arguments & Options
 
-Simply export a function. The first argument receives command-line arguments, and the second argument defines your options.
+Simply export a function as default, either as `function` or as arrow function. The first parameter receives the
+command-line arguments, and the properties of the second parameter become the options.
 
-`crew` is smart enough to coerce your arguments based on your TypeScript types.
+`crew` reads both with the TypeScript type checker, so you can declare them inline, as a type alias, as an interface
+or with a type imported from another file. Arguments and options are coerced to the declared types:
+
+| Declared type              | Command line                             |
+| -------------------------- | ---------------------------------------- |
+| `string`                   | `greet Alice`                            |
+| `number`, `boolean`        | `wait 5`, `toggle true` (also `1`, `on`) |
+| `string[]`, `number[]`     | `add 1 2 3`                              |
+| `[string, number]` (tuple) | `move north 3`                           |
+| optional (`name?: string`) | the argument may be left out             |
 
 `src/greet.ts`:
 

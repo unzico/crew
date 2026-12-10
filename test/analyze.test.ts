@@ -1,96 +1,184 @@
 import { describe, it, expect } from "bun:test";
-import { analyzeCommandFile } from "../src/analyze";
+import { analyzeCommandFiles, type ArgumentMetadata, type OptionMetadata } from "../src/analyze";
 
-const analyze = (content: string) => analyzeCommandFile("command.ts", content);
+/** Analyzes `/project/command.ts` with the given content; `files` adds more in-memory files to `/project`. */
+function analyze(content: string, files: Record<string, string> = {}) {
+    const sources: Record<string, string> = { "/project/command.ts": content };
+    for (const [name, text] of Object.entries(files)) sources[`/project/${name}`] = text;
+    return analyzeCommandFiles(["/project/command.ts"], { sources }).get("/project/command.ts")!;
+}
 
-describe("analyzeCommandFile", () => {
-    it("detects a default export function", () => {
-        const meta = analyze(`export default function () {}`);
-        expect(meta.hasDefault).toBe(true);
+const stringArgument = (name: string): ArgumentMetadata => ({ name, type: "string", tupleTypes: [], isRequired: true });
+
+describe("analyzeCommandFiles", () => {
+    describe("default export", () => {
+        it("detects a default function", () => {
+            expect(analyze(`export default function () {}`).hasDefault).toBe(true);
+        });
+
+        it("reports a file without default export", () => {
+            expect(analyze(`export function helper() {}`)).toEqual({ hasDefault: false, options: [] });
+        });
+
+        it("reads a default exported arrow function", () => {
+            const meta = analyze(`export default (name: string, options: { loud?: boolean }) => {};`);
+            expect(meta.argument).toEqual(stringArgument("name"));
+            expect(meta.options).toEqual([{ name: "loud", type: "boolean", description: "" }]);
+        });
+
+        it("reads a function exported by name as default", () => {
+            const meta = analyze(`
+                /** Greets */
+                function greet(name: string) {}
+                export default greet;
+            `);
+            expect(meta.description).toBe("Greets");
+            expect(meta.argument).toEqual(stringArgument("name"));
+        });
+
+        it("reads the description from JSDoc on one line and without tags", () => {
+            const meta = analyze(`
+                /**
+                 * Greets someone.
+                 * Says "hi".
+                 * @param name Who to greet
+                 */
+                export default function (name: string) {}
+            `);
+            expect(meta.description).toBe('Greets someone. Says "hi".');
+        });
     });
 
-    it("reports no default export for named exports only", () => {
-        const meta = analyze(`export function sub() {}`);
-        expect(meta.hasDefault).toBe(false);
-    });
-
-    it("reads the description from JSDoc without tags", () => {
-        const meta = analyze(`
-            /**
-             * Greets someone.
-             * Second line.
-             * @param name Who to greet
-             */
-            export default function (name: string) {}
-        `);
-        expect(meta.descriptions["default"]).toBe("Greets someone. Second line.");
-    });
-
-    it("keys descriptions of named exports by function name", () => {
-        const meta = analyze(`
-            /** Runs the sub command */
-            export function sub() {}
-        `);
-        expect(meta.descriptions["sub"]).toBe("Runs the sub command");
-    });
-
-    it.each([
-        ["string", "string"],
-        ["number", "number"],
-        ["boolean", "boolean"],
-    ])("reads a %s argument", (tsType, expected) => {
-        const meta = analyze(`export default function (value: ${tsType}) {}`);
-        expect(meta.arguments).toEqual([
-            {
-                functionName: "default",
+    describe("argument", () => {
+        it.each([
+            ["string", "string"],
+            ["number", "number"],
+            ["boolean", "boolean"],
+            ['"dev" | "prod"', "string"],
+            ["42", "number"],
+        ])("reads %s as %s", (tsType, expected) => {
+            const meta = analyze(`export default function (value: ${tsType}) {}`);
+            expect(meta.argument).toEqual({
                 name: "value",
                 type: expected as "string",
-                elementType: undefined,
                 tupleTypes: [],
                 isRequired: true,
+            });
+        });
+
+        it("marks optional arguments and arguments with defaults as not required", () => {
+            expect(analyze(`export default function (value?: number) {}`).argument).toEqual({
+                name: "value",
+                type: "number",
+                tupleTypes: [],
+                isRequired: false,
+            });
+            expect(analyze(`export default function (value = 1) {}`).argument?.isRequired).toBe(false);
+        });
+
+        it("reads arrays in every notation", () => {
+            for (const tsType of ["number[]", "Array<number>", "ReadonlyArray<number>", "readonly number[]"]) {
+                const meta = analyze(`export default function (values: ${tsType}) {}`);
+                expect([meta.argument?.type, meta.argument?.elementType]).toEqual(["array", "number"]);
+            }
+        });
+
+        it("reads rest parameters as arrays", () => {
+            const meta = analyze(`export default function (...values: boolean[]) {}`);
+            expect([meta.argument?.type, meta.argument?.elementType]).toEqual(["array", "boolean"]);
+        });
+
+        it("reads tuples", () => {
+            const meta = analyze(`export default function (pair: [string, number, boolean]) {}`);
+            expect(meta.argument?.type).toBe("tuple");
+            expect(meta.argument?.tupleTypes).toEqual(["string", "number", "boolean"]);
+        });
+
+        it("names destructured arguments args", () => {
+            const meta = analyze(`export default function ([email, password]: [string, string]) {}`);
+            expect(meta.argument?.name).toBe("args");
+        });
+
+        it("resolves type aliases", () => {
+            const meta = analyze(`
+                type Ids = number[];
+                export default function (ids: Ids) {}
+            `);
+            expect([meta.argument?.type, meta.argument?.elementType]).toEqual(["array", "number"]);
+        });
+    });
+
+    describe("options", () => {
+        const expected: OptionMetadata[] = [
+            { name: "verbose", type: "boolean", description: "Print more output" },
+            { name: "count", type: "number", description: "How many times" },
+            { name: "name", type: "string", description: "" },
+        ];
+        const members = `
+            /** Print more output */
+            verbose?: boolean;
+            /** How many times */
+            count?: number;
+            name?: string;
+        `;
+
+        it("reads an inline type literal", () => {
+            const meta = analyze(`export default function (_: string, options: { ${members} }) {}`);
+            expect(meta.options).toEqual(expected);
+        });
+
+        it("resolves a type alias", () => {
+            const meta = analyze(`
+                type Options = { ${members} };
+                export default function (_: string, options: Options) {}
+            `);
+            expect(meta.options).toEqual(expected);
+        });
+
+        it("resolves an interface", () => {
+            const meta = analyze(`
+                interface Options { ${members} }
+                export default function (_: string, options: Options) {}
+            `);
+            expect(meta.options).toEqual(expected);
+        });
+
+        it("resolves a type imported from another file", () => {
+            const meta = analyze(
+                `
+                import type { Options } from "./_options";
+                export default function (_: string, options: Options) {}
+                `,
+                { "_options.ts": `export type Options = { ${members} };` },
+            );
+            expect(meta.options).toEqual(expected);
+        });
+
+        it("resolves utility types", () => {
+            const meta = analyze(`
+                type All = { force: boolean; retries: number; tag: string };
+                export default function (_: string, options: Partial<Pick<All, "force" | "retries">>) {}
+            `);
+            expect(meta.options.map((o) => [o.name, o.type])).toEqual([
+                ["force", "boolean"],
+                ["retries", "number"],
+            ]);
+        });
+
+        it("accepts an optional options parameter", () => {
+            const meta = analyze(`export default function (_: string, options?: { dryRun?: boolean }) {}`);
+            expect(meta.options).toEqual([{ name: "dryRun", type: "boolean", description: "" }]);
+        });
+    });
+
+    it("analyzes several files in one program", () => {
+        const result = analyzeCommandFiles(["/project/a.ts", "/project/b.ts"], {
+            sources: {
+                "/project/a.ts": `export default function (n: number) {}`,
+                "/project/b.ts": `export const value = 1;`,
             },
-        ]);
-    });
-
-    it("marks optional arguments as not required", () => {
-        const meta = analyze(`export default function (value?: string) {}`);
-        expect(meta.arguments[0]?.isRequired).toBe(false);
-    });
-
-    it("reads array arguments in both notations", () => {
-        const meta = analyze(`
-            export function short(values: number[]) {}
-            export function generic(values: Array<boolean>) {}
-        `);
-        expect(meta.arguments.map((a) => [a.functionName, a.type, a.elementType])).toEqual([
-            ["short", "array", "number"],
-            ["generic", "array", "boolean"],
-        ]);
-    });
-
-    it("reads tuple arguments", () => {
-        const meta = analyze(`export function pair(values: [string, number, boolean]) {}`);
-        expect(meta.arguments[0]?.type).toBe("tuple");
-        expect(meta.arguments[0]?.tupleTypes).toEqual(["string", "number", "boolean"]);
-    });
-
-    it("reads options from an inline type literal", () => {
-        const meta = analyze(`
-            export default function (
-                _: string,
-                options: {
-                    /** Print more output */
-                    verbose?: boolean;
-                    /** How many times */
-                    count?: number;
-                    name?: string;
-                },
-            ) {}
-        `);
-        expect(meta.flags).toEqual([
-            { functionName: "default", name: "verbose", type: "boolean", description: "Print more output" },
-            { functionName: "default", name: "count", type: "number", description: "How many times" },
-            { functionName: "default", name: "name", type: "string", description: "" },
-        ]);
+        });
+        expect(result.get("/project/a.ts")?.argument?.type).toBe("number");
+        expect(result.get("/project/b.ts")?.hasDefault).toBe(false);
     });
 });
