@@ -17,7 +17,7 @@ This library requires [Bun](https://bun.sh) to work.
 - 🎩 **Type-Safe Options**: Define options as TypeScript types—flags are generated automatically.
 - 🛡️ **Auto-Coercion**: Arguments are automatically cast to their declared TypeScript types (numbers, booleans).
 - 📝 **Self-Documentation**: JSDoc comments automatically become CLI help text.
-- ⏱️ **Watch Mode**: Instant feedback while you develop with `crew watch`.
+- ⏱️ **Dev Mode**: Run your CLI straight from source with `crew dev`, no build step in between.
 - ⚡ **Zero Config**: One file per command; just export a function as default.
 
 ## Get Started
@@ -76,9 +76,18 @@ export default function main(name: string, options: UserOptions) {
 }
 ```
 
-### 3. Build & Run
+### 3. Try it out
 
-Run the build command to compile your CLI:
+Run your CLI straight from source while you work on it:
+
+```bash
+bunx crew dev create-user "Alice" --age 30 --admin
+# Output: Created user Alice!
+```
+
+### 4. Build & Run
+
+Once you're happy with it, compile your CLI:
 
 ```bash
 bunx crew build
@@ -145,9 +154,18 @@ export default defineConfig({
 
 During a build, `crew` writes temporary files to `.crew/` and removes them afterwards.
 
-### Development: Watch Mode
+### Development
 
-You can use the watch command to automatically rebuild your CLI whenever you make changes:
+`crew dev` runs your CLI from source. Everything after `dev` goes to your CLI, `--help` included:
+
+```bash
+bunx crew dev greet hello --loud
+bunx crew dev --help
+```
+
+Nothing is compiled, so every run sees your latest changes. Commands behave as in the built binary.
+
+If you'd rather keep a built binary up to date, the watch command rebuilds it whenever you make changes:
 
 ```bash
 bunx crew watch "src/**/*.ts"
@@ -196,10 +214,10 @@ export default function (greeting: string, options: GreetOptions) {
 }
 ```
 
-Start the `watch` mode and try it out:
+Try it out:
 
 ```bash
-$ ./my-cli greet hello --loud --name=World
+$ bunx crew dev greet hello --loud --name=World
 HELLO WORLD!
 ```
 
