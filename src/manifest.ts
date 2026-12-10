@@ -1,4 +1,5 @@
 import type { ArgumentMetadata, CommandMetadata, FlagMetadata } from "./analyze";
+import { CrewError } from "./errors";
 import { toKebabCase } from "./naming";
 
 /** Positional arguments of a command, as declared by the first parameter of its function. */
@@ -37,10 +38,43 @@ export type AnalyzedFile = {
  * Builds the command tree from the files of the base directory, in the order given:
  * directories become command groups, `index` files configure their directory's command,
  * other files become commands, and named function exports become subcommands of their file's command.
+ *
+ * @throws {CrewError} if two files, directories or exports define the same command.
  */
 export function createManifest(name: string, files: AnalyzedFile[]): CommandManifest {
     const root: CommandManifest = { name, subcommands: [] };
     const directories = new Map<string, CommandManifest>([["", root]]);
+    /** What defined each command, to explain conflicts. */
+    const sources = new Map<CommandManifest, string>();
+    /** Each command's path below the root, e.g. `db migrate`. */
+    const paths = new Map<CommandManifest, string>([[root, ""]]);
+
+    const conflict = (command: CommandManifest, first: string | undefined, second: string) =>
+        new CrewError(
+            `Error: The command "${[name, paths.get(command)].filter(Boolean).join(" ")}" is defined twice, ` +
+                `by ${first} and by ${second}.\nRename one of them, or prefix it with "_" to exclude it.`,
+        );
+
+    const addSubcommand = (parent: CommandManifest, subcommandName: string, source: string) => {
+        const path = [paths.get(parent), subcommandName].filter(Boolean).join(" ");
+        const existing = parent.subcommands.find((c) => c.name === subcommandName);
+        if (existing) throw conflict(existing, sources.get(existing), source);
+
+        const subcommand: CommandManifest = { name: subcommandName, subcommands: [] };
+        parent.subcommands.push(subcommand);
+        sources.set(subcommand, source);
+        paths.set(subcommand, path);
+        return subcommand;
+    };
+
+    const setAction = (command: CommandManifest, action: CommandAction, description: string | undefined) => {
+        const source = describeSource(action);
+        if (command.action) throw conflict(command, describeSource(command.action), source);
+
+        command.action = action;
+        command.description = description;
+        sources.set(command, source);
+    };
 
     for (const { file, meta } of files) {
         const parts = file.replace(/\.(ts|js)$/, "").split("/");
@@ -52,39 +86,34 @@ export function createManifest(name: string, files: AnalyzedFile[]): CommandMani
             path = path ? `${path}/${directory}` : directory;
             let group = directories.get(path);
             if (!group) {
-                group = addSubcommand(command, toKebabCase(directory));
+                group = addSubcommand(command, toKebabCase(directory), `the directory ${path}/`);
                 directories.set(path, group);
             }
             command = group;
         }
 
         if (fileName !== "index") {
-            command = addSubcommand(command, toKebabCase(fileName));
+            command = addSubcommand(command, toKebabCase(fileName), file);
         }
 
         if (meta.hasDefault) {
-            command.description = meta.descriptions["default"];
-            command.action = createAction(file, "default", meta);
+            setAction(command, createAction(file, "default", meta), meta.descriptions["default"]);
         }
 
         for (const exportName of meta.namedExports) {
             if (exportName.startsWith("_")) continue;
 
-            const subcommandName = toKebabCase(exportName);
-            const subcommand =
-                command.subcommands.find((c) => c.name === subcommandName) ?? addSubcommand(command, subcommandName);
-            subcommand.description = meta.descriptions[exportName];
-            subcommand.action = createAction(file, exportName, meta);
+            const action = createAction(file, exportName, meta);
+            const subcommand = addSubcommand(command, toKebabCase(exportName), describeSource(action));
+            setAction(subcommand, action, meta.descriptions[exportName]);
         }
     }
 
     return root;
 }
 
-function addSubcommand(parent: CommandManifest, name: string): CommandManifest {
-    const subcommand: CommandManifest = { name, subcommands: [] };
-    parent.subcommands.push(subcommand);
-    return subcommand;
+function describeSource(action: CommandAction) {
+    return action.exportName === "default" ? action.module : `the export ${action.exportName} in ${action.module}`;
 }
 
 function createAction(file: string, exportName: string, meta: CommandMetadata): CommandAction {

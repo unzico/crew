@@ -82,4 +82,22 @@ describe("build command", () => {
             "Error: Cannot use flags (--baseDir, --name) when an entry file is provided.\nPlease either configure via the entry file OR use flags directly.",
         );
     });
+
+    it("should stop with a clear message when two files define the same command", async () => {
+        const conflictDir = join(import.meta.dir, "fixtures/conflict");
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "conflict-cli"], {
+            cwd: conflictDir,
+            stdio: ["ignore", "ignore", "pipe"],
+        });
+
+        const output = await new Response(proc.stderr).text();
+        await proc.exited;
+
+        expect(proc.exitCode).toBe(1);
+        expect(output).toBe(
+            'Error: The command "conflict-cli db" is defined twice, by db.ts and by the directory db/.\n' +
+                'Rename one of them, or prefix it with "_" to exclude it.\n',
+        );
+        expect(existsSync(join(conflictDir, "conflict-cli"))).toBe(false);
+    });
 });
