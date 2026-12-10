@@ -5,7 +5,7 @@ import { createManifest, type AnalyzedFile } from "../src/manifest";
 
 const analyzed = (file: string, content: string): AnalyzedFile => {
     const path = `/project/${file}`;
-    return { file, meta: analyzeCommandFiles([path], { sources: { [path]: content } }).get(path)! };
+    return { kind: "module", file, meta: analyzeCommandFiles([path], { sources: { [path]: content } }).get(path)! };
 };
 
 describe("createManifest", () => {
@@ -70,10 +70,13 @@ describe("createManifest", () => {
         ]);
     });
 
-    it("runs shell scripts as a whole, without analyzing them", () => {
-        const manifest = createManifest("cli", [{ file: "db/backup.sh" }]);
+    it("runs shell scripts as a whole, described by their header comment", () => {
+        const manifest = createManifest("cli", [
+            { kind: "script", file: "db/backup.sh", description: "Back up the database" },
+        ]);
         expect(manifest.subcommands[0]?.subcommands[0]).toEqual({
             name: "backup",
+            description: "Back up the database",
             action: { kind: "script", module: "db/backup.sh" },
             subcommands: [],
         });

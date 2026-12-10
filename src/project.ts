@@ -2,7 +2,8 @@ import { analyzeCommandFiles } from "./analyze";
 import type { ResolvedConfig } from "./config";
 import { discoverCommandFiles, isShellScript } from "./discover";
 import { CrewError } from "./errors";
-import { createManifest, type CommandManifest } from "./manifest";
+import { createManifest, type AnalyzedFile, type CommandManifest } from "./manifest";
+import { readScriptDescription } from "./script";
 
 /** Everything needed to run a CLI: its command tree, and where the module of each command lives. */
 export type CliSource = {
@@ -30,7 +31,14 @@ export async function readCliSource(config: ResolvedConfig): Promise<CliSource> 
     const metadata = analyzeCommandFiles(files.filter((file) => !isShellScript(file)).map((file) => modules[file]!));
     const manifest = createManifest(
         name,
-        files.map((file) => ({ file, meta: metadata.get(modules[file]!) })),
+        await Promise.all(
+            files.map(async (file): Promise<AnalyzedFile> => {
+                const path = modules[file]!;
+                return isShellScript(file)
+                    ? { kind: "script", file, description: readScriptDescription(await Bun.file(path).text()) }
+                    : { kind: "module", file, meta: metadata.get(path)! };
+            }),
+        ),
     );
 
     return { manifest, modules };

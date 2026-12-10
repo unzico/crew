@@ -1,4 +1,4 @@
-# Prints how many arguments it received, then each on its own line.
+# Prints the number of arguments and each argument.
 echo "$#"
 for arg in "$@"; do
     echo "[$arg]"
