@@ -3,11 +3,11 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const FIXTURE_DIR = join(import.meta.dir, "fixtures/base");
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "test-cli");
 
 describe("build command", () => {
-    const ENTRY_FILE = "fli.entry.ts";
+    const ENTRY_FILE = "crew.entry.ts";
 
     afterAll(() => {
         if (existsSync(TEST_CLI_BIN)) {
@@ -17,7 +17,7 @@ describe("build command", () => {
 
     it("should build a CLI using an entry file", async () => {
         // We run it with CWD set to the fixture dir so strictly relative paths in entry file work as expected
-        const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", ENTRY_FILE], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", ENTRY_FILE], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });
@@ -40,7 +40,7 @@ describe("build command", () => {
 
     it("should build a CLI using flags", async () => {
         // We run it with CWD set to the fixture dir so strictly relative paths in entry file work as expected
-        const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", "--baseDir", ".", "--name", "test-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "test-cli"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });
@@ -63,7 +63,7 @@ describe("build command", () => {
 
     it("should not accept both entry file and flags", async () => {
         // We run it with CWD set to the fixture dir so strictly relative paths in entry file work as expected
-        const proc = Bun.spawn(["bun", FLI_CLI_PATH, "build", ENTRY_FILE, "--baseDir", ".", "--name", "test-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", ENTRY_FILE, "--baseDir", ".", "--name", "test-cli"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "ignore", "pipe"],
         });

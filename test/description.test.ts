@@ -3,7 +3,7 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const FIXTURE_DIR = join(import.meta.dir, "fixtures/description");
-const FLI_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
+const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "desc-cli");
 
 describe("command descriptions", () => {
@@ -14,7 +14,7 @@ describe("command descriptions", () => {
     });
 
     it("should include descriptions from JSDoc comments", async () => {
-        const buildProc = Bun.spawn(["bun", FLI_CLI_PATH, "build", "--baseDir", ".", "--name", "desc-cli"], {
+        const buildProc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "desc-cli"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });

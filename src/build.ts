@@ -15,7 +15,7 @@ export async function buildCli(config: ResolvedConfig, cwd: string) {
     const generatedCode = generateEntry(name, commandFiles);
 
     const uniqueId = Math.random().toString(36).substring(2, 8);
-    const tempFile = `${cwd}/.fli-entry-${uniqueId}.ts`;
+    const tempFile = `${cwd}/.crew-entry-${uniqueId}.ts`;
     await Bun.write(tempFile, generatedCode);
 
     try {

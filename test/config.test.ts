@@ -4,7 +4,7 @@ import { resolveConfig } from "../src/config";
 import { CrewError } from "../src/errors";
 
 const FIXTURE_DIR = join(import.meta.dir, "fixtures/base");
-const ENTRY_FILE = "fli.entry.ts";
+const ENTRY_FILE = "crew.entry.ts";
 
 describe("resolveConfig", () => {
     it("uses defaults relative to the working directory without entry file and flags", async () => {
