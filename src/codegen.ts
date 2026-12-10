@@ -14,11 +14,11 @@ export function generateEntry(manifest: CommandManifest, modules: Record<string,
     );
 
     return [
-        `import { run } from ${JSON.stringify(runtimePath)};`,
+        `import { main } from ${JSON.stringify(runtimePath)};`,
         "",
         `const manifest = ${JSON.stringify(manifest, null, 4)};`,
         "",
-        "await run(manifest, {",
+        "await main(manifest, {",
         ...loaders,
         "});",
         "",

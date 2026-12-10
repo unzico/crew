@@ -7,10 +7,20 @@ const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 const TEST_CLI_BIN = join(FIXTURE_DIR, "runtime-cli");
 
 async function runCli(...args: string[]) {
-    const proc = Bun.spawn([TEST_CLI_BIN, ...args], { stdio: ["ignore", "pipe", "inherit"] });
-    const output = await new Response(proc.stdout).text();
+    return runCliWithEnv({}, ...args);
+}
+
+async function runCliWithEnv(env: Record<string, string>, ...args: string[]) {
+    const proc = Bun.spawn([TEST_CLI_BIN, ...args], {
+        env: { ...process.env, ...env },
+        stdio: ["ignore", "pipe", "pipe"],
+    });
+    const [output, errorOutput] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+    ]);
     await proc.exited;
-    return { output, exitCode: proc.exitCode };
+    return { output, errorOutput, exitCode: proc.exitCode };
 }
 
 describe("generated CLI", () => {
@@ -51,5 +61,24 @@ describe("generated CLI", () => {
         const { output, exitCode } = await runCli("pair", "a", "1", "true");
         expect(exitCode).toBe(0);
         expect(output).toBe("string number boolean\n");
+    });
+
+    it("reports a failing command as a single error line with exit code 1", async () => {
+        const { errorOutput, exitCode } = await runCli("fail");
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toBe("error: Could not reach the server\n");
+    });
+
+    it("reports thrown values that are not errors", async () => {
+        const { errorOutput, exitCode } = await runCli("fail-with-value");
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toBe("error: plain string\n");
+    });
+
+    it("adds the stack trace when CREW_DEBUG is set", async () => {
+        const { errorOutput, exitCode } = await runCliWithEnv({ CREW_DEBUG: "1" }, "fail");
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toStartWith("error: Could not reach the server\nError: Could not reach the server\n");
+        expect(errorOutput).toContain("    at ");
     });
 });
