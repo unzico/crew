@@ -35,6 +35,8 @@ describe("discoverCommandFiles", () => {
                 "deploy.ts",
                 "deploy.test.ts",
                 "deploy.spec.js",
+                "deploy.config.ts",
+                "crew.entry.ts",
                 ".hidden.ts",
                 ".cache/build.ts",
                 "node_modules/pkg/index.js",
@@ -50,7 +52,7 @@ describe("discoverCommandFiles", () => {
             await rm(projectDir, { recursive: true, force: true });
         });
 
-        it("skips node_modules, dotfiles and test files", async () => {
+        it("skips node_modules, dotfiles and files with a second extension", async () => {
             expect(await discoverCommandFiles(projectDir)).toEqual(["deploy.ts"]);
         });
     });

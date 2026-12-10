@@ -2,7 +2,8 @@
  * Finds the command files in `baseDir`, as sorted paths relative to it.
  *
  * Skipped are files and directories whose name starts with `_` or `.`, everything inside `node_modules`,
- * type declarations (`.d.ts`) and test files (`.test.ts`, `.spec.ts`, also for `.js`).
+ * and files with a second extension, such as tests (`.test.ts`), type declarations (`.d.ts`)
+ * and configuration (`.config.ts`).
  */
 export async function discoverCommandFiles(baseDir: string): Promise<string[]> {
     const files: string[] = [];
@@ -24,5 +25,6 @@ function isCommandFile(file: string) {
         return false;
     }
 
-    return !/\.(d|test|spec)\.(ts|js)$/.test(file);
+    const fileName = segments[segments.length - 1]!;
+    return !fileName.replace(/\.(ts|js)$/, "").includes(".");
 }
