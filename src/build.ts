@@ -1,5 +1,4 @@
 import { unlink } from "node:fs/promises";
-import { resolve } from "node:path";
 import { analyzeCommandFile, type CommandMetadata } from "./analyze";
 import { generateEntry } from "./codegen";
 import type { ResolvedConfig } from "./config";
@@ -10,9 +9,9 @@ import { createManifest } from "./manifest";
 /** The runtime every generated CLI runs on: `src/runtime.ts`, or `dist/runtime.js` once crew is built. */
 const RUNTIME_PATH = Bun.resolveSync("./runtime", import.meta.dir);
 
-/** A command file in the base directory, with the metadata read from it. */
+/** A command file in the commands directory, with the metadata read from it. */
 type CommandFile = {
-    /** Path relative to the base directory, e.g. `db/migrate.ts`. */
+    /** Path relative to the commands directory, e.g. `db/migrate.ts`. */
     file: string;
     /** Absolute path. */
     fullPath: string;
@@ -21,21 +20,21 @@ type CommandFile = {
 
 /**
  * Builds the CLI described by `config` into a standalone executable named after the CLI.
- * The temporary entry file and the executable are written to `cwd`.
+ * The temporary entry file and the executable are written to the project directory.
  */
-export async function buildCli(config: ResolvedConfig, cwd: string) {
-    const { baseDir, name, entryFile } = config;
-    const commandFiles = await readCommandFiles(baseDir, entryFile);
+export async function buildCli(config: ResolvedConfig) {
+    const { commandsDir, name, projectDir } = config;
+    const commandFiles = await readCommandFiles(commandsDir);
     const manifest = createManifest(name, commandFiles);
     const modules = Object.fromEntries(commandFiles.map(({ file, fullPath }) => [file, fullPath]));
     const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
 
     const uniqueId = Math.random().toString(36).substring(2, 8);
-    const tempFile = `${cwd}/.crew-entry-${uniqueId}.ts`;
+    const tempFile = `${projectDir}/.crew-entry-${uniqueId}.ts`;
     await Bun.write(tempFile, generatedCode);
 
     try {
-        const proc = Bun.spawn(["bun", "build", tempFile, "--compile", "--outfile", name], {
+        const proc = Bun.spawn(["bun", "build", tempFile, "--compile", "--outfile", `${projectDir}/${name}`], {
             stdio: ["inherit", "inherit", "inherit"],
         });
         await proc.exited;
@@ -45,7 +44,7 @@ export async function buildCli(config: ResolvedConfig, cwd: string) {
             throw new Error(`Build process exited with code ${proc.exitCode}`);
         }
 
-        await signBinary(name);
+        await signBinary(`${projectDir}/${name}`);
         console.log(`Successfully built ${name}`);
     } finally {
         // The entry file may already be gone; nothing to clean up then.
@@ -53,28 +52,23 @@ export async function buildCli(config: ResolvedConfig, cwd: string) {
     }
 }
 
-async function readCommandFiles(baseDir: string, entryFile: string | undefined): Promise<CommandFile[]> {
+async function readCommandFiles(commandsDir: string): Promise<CommandFile[]> {
     let files: string[];
 
     try {
-        files = await discoverCommandFiles(baseDir);
+        files = await discoverCommandFiles(commandsDir);
     } catch (e) {
-        throw new CrewError(`Error searching for files in ${baseDir}:`, { cause: e });
-    }
-
-    // The entry file configures the CLI; it may live in the base directory but is no command.
-    if (entryFile) {
-        files = files.filter((file) => resolve(baseDir, file) !== resolve(entryFile));
+        throw new CrewError(`Error searching for files in ${commandsDir}:`, { cause: e });
     }
 
     if (files.length === 0) {
-        console.warn(`Warning: No source files found in ${baseDir}`);
+        console.warn(`Warning: No source files found in ${commandsDir}`);
     }
 
     const commandFiles: CommandFile[] = [];
 
     for (const file of files) {
-        const fullPath = `${baseDir}/${file}`;
+        const fullPath = `${commandsDir}/${file}`;
         const meta = analyzeCommandFile(fullPath, await Bun.file(fullPath).text());
         commandFiles.push({ file, fullPath, meta });
     }

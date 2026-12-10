@@ -45,7 +45,7 @@ describe("published package", () => {
     });
 
     it("builds a working CLI", async () => {
-        await exec([join(appDir, "node_modules/.bin/crew"), "build", "--name", "app"], appDir);
+        await exec([join(appDir, "node_modules/.bin/crew"), "build"], appDir);
         expect(await exec([join(appDir, "app"), "Ada"], appDir)).toBe("Hello, Ada!\n");
     });
 });

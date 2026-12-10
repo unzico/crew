@@ -14,7 +14,7 @@ describe("command descriptions", () => {
     });
 
     it("should include descriptions from JSDoc comments", async () => {
-        const buildProc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "desc-cli"], {
+        const buildProc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });

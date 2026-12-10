@@ -13,8 +13,7 @@ describe("casing transformation", () => {
             unlinkSync(TEST_CLI_BIN);
         }
 
-        // Build with baseDir set to "." since we are inside fixtures/casing which IS the root
-        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", "--baseDir", ".", "--name", "casing-cli"], {
+        const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], {
             cwd: FIXTURE_DIR,
             stdio: ["ignore", "inherit", "inherit"],
         });
