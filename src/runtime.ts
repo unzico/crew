@@ -66,7 +66,13 @@ function configureFunction(command: Command, action: FunctionAction, loaders: Mo
         }
 
         coerceOptions(options, action.options);
-        await handler.call({ options }, coerceArgument(args, action.argument), options);
+        const argument = coerceArgument(args, action.argument);
+        if (action.argument?.isRest && Array.isArray(argument)) {
+            // Options would end up among the values, so a rest parameter only gets them as `this.options`.
+            await handler.call({ options }, ...argument);
+        } else {
+            await handler.call({ options }, argument, options);
+        }
     });
 }
 

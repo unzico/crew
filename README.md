@@ -230,6 +230,7 @@ or with a type imported from another file. Arguments and options are coerced to 
 | `string`                   | `greet Alice`                            |
 | `number`, `boolean`        | `wait 5`, `toggle true` (also `1`, `on`) |
 | `string[]`, `number[]`     | `add 1 2 3`                              |
+| `...values: number[]`      | `add 1 2 3`, each value as one argument  |
 | `[string, number]` (tuple) | `move north 3`                           |
 | optional (`name?: string`) | the argument may be left out             |
 

@@ -8,7 +8,13 @@ function analyze(content: string, files: Record<string, string> = {}) {
     return analyzeCommandFiles(["/project/command.ts"], { sources }).get("/project/command.ts")!;
 }
 
-const stringArgument = (name: string): ArgumentMetadata => ({ name, type: "string", tupleTypes: [], isRequired: true });
+const stringArgument = (name: string): ArgumentMetadata => ({
+    name,
+    type: "string",
+    tupleTypes: [],
+    isRequired: true,
+    isRest: false,
+});
 
 describe("analyzeCommandFiles", () => {
     describe("default export", () => {
@@ -63,6 +69,7 @@ describe("analyzeCommandFiles", () => {
                 type: expected as "string",
                 tupleTypes: [],
                 isRequired: true,
+                isRest: false,
             });
         });
 
@@ -72,6 +79,7 @@ describe("analyzeCommandFiles", () => {
                 type: "number",
                 tupleTypes: [],
                 isRequired: false,
+                isRest: false,
             });
             expect(analyze(`export default function (value = 1) {}`).argument?.isRequired).toBe(false);
         });
@@ -83,9 +91,11 @@ describe("analyzeCommandFiles", () => {
             }
         });
 
-        it("reads rest parameters as arrays", () => {
+        it("reads rest parameters as arrays and marks them", () => {
             const meta = analyze(`export default function (...values: boolean[]) {}`);
             expect([meta.argument?.type, meta.argument?.elementType]).toEqual(["array", "boolean"]);
+            expect(meta.argument?.isRest).toBe(true);
+            expect(analyze(`export default function (values: boolean[]) {}`).argument?.isRest).toBe(false);
         });
 
         it("reads tuples", () => {

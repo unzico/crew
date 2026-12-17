@@ -14,6 +14,8 @@ export type ArgumentMetadata = {
     /** Element types when `type` is `"tuple"`. */
     tupleTypes: ValueType[];
     isRequired: boolean;
+    /** Whether it is a rest parameter (`...values`), which receives each value as an argument of its own. */
+    isRest: boolean;
 };
 
 /** One property of the second parameter of the command function: a command option. */
@@ -86,12 +88,15 @@ function analyzeSourceFile(sourceFile: ts.SourceFile, checker: ts.TypeChecker): 
 }
 
 function readArgument(parameter: ts.Symbol, checker: ts.TypeChecker): ArgumentMetadata {
-    const declaration = parameter.valueDeclaration;
+    const declaration =
+        parameter.valueDeclaration && ts.isParameter(parameter.valueDeclaration)
+            ? parameter.valueDeclaration
+            : undefined;
     const type = checker.getNonNullableType(checker.getTypeOfSymbol(parameter));
-    const isOptional = declaration && ts.isParameter(declaration) && checker.isOptionalParameter(declaration);
-    const name =
-        declaration && ts.isParameter(declaration) && ts.isIdentifier(declaration.name) ? parameter.name : "args";
-    const base = { name, tupleTypes: [], isRequired: !isOptional };
+    const isOptional = declaration !== undefined && checker.isOptionalParameter(declaration);
+    const name = declaration && ts.isIdentifier(declaration.name) ? parameter.name : "args";
+    const isRest = declaration?.dotDotDotToken !== undefined;
+    const base = { name, tupleTypes: [], isRequired: !isOptional, isRest };
 
     if (checker.isTupleType(type)) {
         return {

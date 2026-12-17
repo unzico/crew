@@ -62,7 +62,14 @@ describe("createManifest", () => {
                 action: {
                     kind: "function",
                     module: "tool.ts",
-                    argument: { name: "_", type: "string", elementType: undefined, tupleTypes: [], isRequired: true },
+                    argument: {
+                        name: "_",
+                        type: "string",
+                        elementType: undefined,
+                        tupleTypes: [],
+                        isRequired: true,
+                        isRest: false,
+                    },
                     options: [{ name: "force", type: "boolean", description: "" }],
                 },
                 subcommands: [],
