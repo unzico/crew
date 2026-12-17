@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { binaryName, compileCli, isWindowsTarget, withoutBunPrefix } from "./build";
 import type { ResolvedConfig } from "./config";
 import { CrewError } from "./errors";
+import { generateInstallScript } from "./install-script";
 
 /** The platforms `crew release` builds for unless it is given targets. */
 export const RELEASE_TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "windows-x64"];
@@ -17,8 +18,9 @@ export const CHECKSUMS_FILE = "SHA256SUMS";
 /**
  * Builds the CLI for each target into `dist/release/`, ready to be uploaded as a release, and returns
  * the paths of the files. For each target, the release holds `<name>-<target>.tar.gz` with the binary
- * `<name>` in it; Windows gets the plain `<name>-<target>.exe` instead. `SHA256SUMS` lists their checksums.
- * Whatever `dist/release/` held before is removed.
+ * `<name>` in it; Windows gets the plain `<name>-<target>.exe` instead. When package.json names the
+ * GitHub repository, `install.sh` installs the CLI from its latest release. `SHA256SUMS` lists the
+ * checksums of all these files. Whatever `dist/release/` held before is removed.
  */
 export async function releaseCli(config: ResolvedConfig, targets: string[] = RELEASE_TARGETS): Promise<string[]> {
     const { name, projectDir } = config;
@@ -43,9 +45,25 @@ export async function releaseCli(config: ResolvedConfig, targets: string[] = REL
                 isWindowsTarget(target) ? binary : await pack(binary, join(releaseDir, `${name}-${target}.tar.gz`)),
             );
         }
+
+        // GitHub serves the files of the latest release under this address.
+        const downloadUrl = config.repository && `https://github.com/${config.repository}/releases/latest/download`;
+        if (downloadUrl) {
+            const script = join(releaseDir, "install.sh");
+            await Bun.write(script, generateInstallScript(name, downloadUrl));
+            files.push(script);
+        }
         await writeChecksums(releaseDir, files);
 
         console.log(`Release files are in ${RELEASE_DIR}`);
+        if (downloadUrl) {
+            console.log(
+                `Once you have uploaded them as a GitHub release, users install ${name} with:\n` +
+                    `  curl -fsSL ${downloadUrl}/install.sh | sh`,
+            );
+        } else {
+            console.log(`Note: Set "repository" in package.json to your GitHub repository to also get an install.sh.`);
+        }
         return files;
     } finally {
         await rm(stagingDir, { recursive: true, force: true });
