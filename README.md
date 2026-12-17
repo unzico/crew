@@ -202,6 +202,21 @@ bunx crew uninstall
 installed one. `crew` never replaces or removes a file there that it did not create. Like linking, installing works on
 macOS and Linux, and `crew` tells you if `~/.local/bin` is not on your `PATH` yet.
 
+### Building for other platforms
+
+By default, `crew build` builds for the machine it runs on. To build for others, list their targets:
+
+```bash
+bunx crew build --target linux-x64 linux-arm64 darwin-arm64 windows-x64
+```
+
+This writes one binary per target, named after it: `my-cli-linux-x64`, …, `my-cli-windows-x64.exe`.
+`crew` accepts every target `bun build --compile` supports, such as `linux-x64-musl`, with or without the `bun-` prefix;
+see [Bun's list of targets](https://bun.com/docs/bundler/executables).
+
+Binaries for macOS are signed when you build on macOS. When you build them elsewhere, `crew` tells you how to sign them
+on a Mac.
+
 ### Arguments & Options
 
 Simply export a function as default, either as `function` or as arrow function. The first parameter receives the
