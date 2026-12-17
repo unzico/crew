@@ -29,8 +29,9 @@ program
 program
     .command("build")
     .description("Build the CLI into a standalone executable")
-    .action(async () => {
-        await withProject(buildCli);
+    .option("--target <targets...>", "build for other platforms, e.g. linux-x64 darwin-arm64 windows-x64")
+    .action(async ({ target }: { target?: string[] }) => {
+        await withProject((config) => buildCli(config, target));
     });
 
 program
