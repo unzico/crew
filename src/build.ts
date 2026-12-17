@@ -11,14 +11,28 @@ const RUNTIME_PATH = Bun.resolveSync("./runtime", import.meta.dir);
 /** Directory in the project root for files that only exist during a build. */
 const TEMP_DIR = ".crew";
 
+/** A binary to compile: where it goes, and the platform it is for, or this machine without a target. */
+export type Build = { binary: string; target: string | undefined };
+
 /**
  * Builds the CLI described by `config` into standalone executables in the project root and returns their paths.
  *
  * Without `targets`, it builds one binary for this machine, named after the CLI. Otherwise it builds one
  * binary per target, such as `linux-x64` or `darwin-arm64`, named `<name>-<target>` (plus `.exe` for Windows).
- * The generated entry file only exists in `.crew/` while the build runs.
  */
 export async function buildCli(config: ResolvedConfig, targets: string[] = []): Promise<string[]> {
+    const builds = (targets.length > 0 ? targets.map(withoutBunPrefix) : [undefined]).map((target) => ({
+        binary: join(config.projectDir, binaryName(config.name, target)),
+        target,
+    }));
+    return compileCli(config, builds);
+}
+
+/**
+ * Compiles the CLI described by `config` once per build and returns the paths of the binaries.
+ * The generated entry file only exists in `.crew/` while the build runs.
+ */
+export async function compileCli(config: ResolvedConfig, builds: Build[]): Promise<string[]> {
     const { name, projectDir } = config;
     const { manifest, modules } = await readCliSource(config);
     const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
@@ -30,8 +44,8 @@ export async function buildCli(config: ResolvedConfig, targets: string[] = []): 
 
     try {
         const binaries: string[] = [];
-        for (const target of targets.length > 0 ? targets.map(withoutBunPrefix) : [undefined]) {
-            binaries.push(await compile(tempFile, join(projectDir, binaryName(name, target)), target));
+        for (const { binary, target } of builds) {
+            binaries.push(await compile(tempFile, binary, target, binaryName(name, target)));
         }
         return binaries;
     } finally {
@@ -41,15 +55,15 @@ export async function buildCli(config: ResolvedConfig, targets: string[] = []): 
     }
 }
 
-/** Compiles `entry` into `binary` for `target`, or for this machine without one. */
-async function compile(entry: string, binary: string, target: string | undefined) {
+/** Compiles `entry` into `binary` for `target`, or for this machine without one. `label` names it in messages. */
+async function compile(entry: string, binary: string, target: string | undefined, label: string) {
     const targetArgs = target ? ["--target", `bun-${target}`] : [];
     const proc = Bun.spawn(["bun", "build", entry, "--compile", ...targetArgs, "--outfile", binary], {
         stdio: ["inherit", "inherit", "inherit"],
     });
 
     if ((await proc.exited) !== 0) {
-        throw new CrewError(`Error: Building ${basename(binary)} failed, see the output of bun build above.`);
+        throw new CrewError(`Error: Building ${label} failed, see the output of bun build above.`);
     }
 
     const targetPlatform = target?.split("-")[0] ?? process.platform;
@@ -57,18 +71,22 @@ async function compile(entry: string, binary: string, target: string | undefined
         await signBinary(binary);
     }
 
-    console.log(`Successfully built ${basename(binary)}`);
+    console.log(`Successfully built ${label}`);
     return binary;
 }
 
 /** Bun's own target names start with `bun-`; crew accepts them with or without. */
-function withoutBunPrefix(target: string) {
+export function withoutBunPrefix(target: string) {
     return target.startsWith("bun-") ? target.slice("bun-".length) : target;
 }
 
-function binaryName(name: string, target: string | undefined) {
+export function binaryName(name: string, target: string | undefined) {
     if (!target) return name;
-    return target.startsWith("windows") ? `${name}-${target}.exe` : `${name}-${target}`;
+    return isWindowsTarget(target) ? `${name}-${target}.exe` : `${name}-${target}`;
+}
+
+export function isWindowsTarget(target: string) {
+    return target.startsWith("windows");
 }
 
 /**
