@@ -17,6 +17,10 @@ const manifest: CommandManifest = {
 describe("generateEntry", () => {
     const code = generateEntry(manifest, { "greet.ts": "/project/src/greet.ts" }, "/crew/dist/runtime.js");
 
+    it("marks the binary as built by crew in a comment that bundling keeps", () => {
+        expect(code.split("\n")[0]).toBe("//! Built with crew");
+    });
+
     it("runs the CLI through the runtime's entry point", () => {
         expect(code).toContain(`import { main } from "/crew/dist/runtime.js";`);
         expect(code).toContain("await main(manifest, {");

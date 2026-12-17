@@ -12,9 +12,9 @@ const TEMP_DIR = ".crew";
 
 /**
  * Builds the CLI described by `config` into a standalone executable named after the CLI,
- * in the project root. The generated entry file only exists in `.crew/` while the build runs.
+ * in the project root, and returns its path. The generated entry file only exists in `.crew/` while the build runs.
  */
-export async function buildCli(config: ResolvedConfig) {
+export async function buildCli(config: ResolvedConfig): Promise<string> {
     const { name, projectDir } = config;
     const { manifest, modules } = await readCliSource(config);
     const generatedCode = generateEntry(manifest, modules, RUNTIME_PATH);
@@ -38,6 +38,7 @@ export async function buildCli(config: ResolvedConfig) {
 
         await signBinary(binary);
         console.log(`Successfully built ${name}`);
+        return binary;
     } finally {
         // Nothing to clean up if the file is already gone; keep .crew/ if something else is in it.
         await unlink(tempFile).catch(() => {});
