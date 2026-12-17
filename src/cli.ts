@@ -6,6 +6,7 @@ import { runDev } from "./dev";
 import { CrewError } from "./errors";
 import { installCli, uninstallCli } from "./install";
 import { linkCli, unlinkCli } from "./link";
+import { releaseCli } from "./release";
 
 const program = new Command();
 
@@ -32,6 +33,14 @@ program
     .option("--target <targets...>", "build for other platforms, e.g. linux-x64 darwin-arm64 windows-x64")
     .action(async ({ target }: { target?: string[] }) => {
         await withProject((config) => buildCli(config, target));
+    });
+
+program
+    .command("release")
+    .description("Build the CLI for all platforms into dist/release, ready to upload as a release")
+    .option("--target <targets...>", "build only for these platforms, e.g. linux-x64 darwin-arm64")
+    .action(async ({ target }: { target?: string[] }) => {
+        await withProject((config) => releaseCli(config, target));
     });
 
 program
