@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 
-async function crewBuild(cwd: string) {
-    const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build"], { cwd, stdio: ["ignore", "ignore", "pipe"] });
+async function crewBuild(cwd: string, ...args: string[]) {
+    const proc = Bun.spawn(["bun", CREW_CLI_PATH, "build", ...args], { cwd, stdio: ["ignore", "ignore", "pipe"] });
     const errorOutput = await new Response(proc.stderr).text();
     await proc.exited;
     return { exitCode: proc.exitCode, errorOutput };
@@ -77,5 +77,35 @@ describe("build command", () => {
         expect(existsSync(binary)).toBe(true);
         expect(existsSync(join(fixtureDir, "src/zero-cli"))).toBe(false);
         expect(existsSync(join(fixtureDir, ".crew"))).toBe(false);
+    });
+
+    describe("with --target", () => {
+        const fixtureDir = join(import.meta.dir, "fixtures/zero-config");
+        const host = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+        // Bun downloads the runtime of a foreign target once and caches it.
+        const foreign = host.startsWith("linux") ? "darwin-arm64" : "linux-x64";
+
+        it("builds one binary per target, named after it", async () => {
+            const hostBinary = join(fixtureDir, `zero-cli-${host}`);
+            const foreignBinary = join(fixtureDir, `zero-cli-${foreign}`);
+            const hostDefault = join(fixtureDir, "zero-cli");
+            binaries.push(hostBinary, foreignBinary);
+            if (existsSync(hostDefault)) unlinkSync(hostDefault);
+
+            // Bun's own target names, with "bun-", work as well.
+            expect((await crewBuild(fixtureDir, "--target", host, `bun-${foreign}`)).exitCode).toBe(0);
+
+            expect((await run(hostBinary, "Ada")).exitCode).toBe(0);
+            const header = Buffer.from(await Bun.file(foreignBinary).slice(0, 4).arrayBuffer());
+            expect(header.toString("hex")).toBe(foreign.startsWith("linux") ? "7f454c46" : "cffaedfe");
+            expect(existsSync(hostDefault)).toBe(false);
+        });
+
+        it("stops with a clear message for an unknown target", async () => {
+            const { exitCode, errorOutput } = await crewBuild(fixtureDir, "--target", "nope-x64");
+            expect(exitCode).toBe(1);
+            expect(errorOutput).toContain("Error: Building zero-cli-nope-x64 failed");
+            expect(errorOutput).not.toContain("    at ");
+        });
     });
 });

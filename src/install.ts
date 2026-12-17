@@ -21,7 +21,7 @@ export async function installCli(config: ResolvedConfig) {
 
     const target = join(binDir(), config.name);
     await assertReplaceable(target);
-    const binary = await buildCli(config);
+    const binary = (await buildCli(config))[0]!;
 
     // Copy next to the target, then rename: the swap is atomic, so a shell never finds a half-copied binary,
     // and a copy of the CLI that is still running keeps its own file.
