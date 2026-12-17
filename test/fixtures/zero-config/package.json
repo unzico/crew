@@ -1,4 +1,5 @@
 {
     "name": "@acme/zero-cli",
-    "private": true
+    "private": true,
+    "repository": "github:acme/zero-cli"
 }

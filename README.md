@@ -230,6 +230,7 @@ It replaces the contents of `dist/release/` with:
 
 - `my-cli-darwin-arm64.tar.gz`, `my-cli-linux-x64.tar.gz`, …: one archive per platform, with the binary `my-cli` in it
 - `my-cli-windows-x64.exe`: the binary for Windows, as it is
+- `install.sh`: installs the CLI from your latest GitHub release, if `package.json` names the repository
 - `SHA256SUMS`: the checksum of each file, to check a download with `sha256sum --check`
 
 `--target` limits the release to some platforms, such as `bunx crew release --target linux-x64 darwin-arm64`. To
@@ -238,6 +239,17 @@ publish the files as a GitHub release, upload them with the [GitHub CLI](https:/
 ```bash
 gh release create v1.0.0 dist/release/*
 ```
+
+For `install.sh`, name your GitHub repository in `package.json`, as `"repository": "github:acme/my-cli"` or as its URL.
+Users of macOS and Linux then install your CLI with a single command, and run it again to update it:
+
+```bash
+curl -fsSL https://github.com/acme/my-cli/releases/latest/download/install.sh | sh
+```
+
+The script downloads the archive for their system from the latest release and checks it against `SHA256SUMS`. It
+puts the binary into `~/.local/bin`, like `crew install` does, and signs it on macOS. It never replaces a file there
+that crew did not create.
 
 ### Arguments & Options
 
