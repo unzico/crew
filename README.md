@@ -217,6 +217,28 @@ see [Bun's list of targets](https://bun.com/docs/bundler/executables).
 Binaries for macOS are signed when you build on macOS. When you build them elsewhere, `crew` tells you how to sign them
 on a Mac.
 
+### Releasing
+
+To share your CLI with people who have neither Bun nor its source, `crew release` builds it for macOS and Linux
+(`arm64` and `x64`) and Windows (`x64`), ready to upload as a release:
+
+```bash
+bunx crew release
+```
+
+It replaces the contents of `dist/release/` with:
+
+- `my-cli-darwin-arm64.tar.gz`, `my-cli-linux-x64.tar.gz`, …: one archive per platform, with the binary `my-cli` in it
+- `my-cli-windows-x64.exe`: the binary for Windows, as it is
+- `SHA256SUMS`: the checksum of each file, to check a download with `sha256sum --check`
+
+`--target` limits the release to some platforms, such as `bunx crew release --target linux-x64 darwin-arm64`. To
+publish the files as a GitHub release, upload them with the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh release create v1.0.0 dist/release/*
+```
+
 ### Arguments & Options
 
 Simply export a function as default, either as `function` or as arrow function. The first parameter receives the
