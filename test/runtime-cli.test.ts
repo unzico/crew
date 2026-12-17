@@ -63,6 +63,35 @@ describe("generated CLI", () => {
         expect(output).toBe("string number boolean\n");
     });
 
+    it("accepts numbers and booleans in their usual spellings", async () => {
+        expect((await runCli("wait", "1.5", "--times", "-2")).output).toBe("1.5 -2\n");
+        for (const [value, expected] of [
+            ["true", "true"],
+            ["on", "true"],
+            ["yes", "true"],
+            ["1", "true"],
+            ["false", "false"],
+            ["off", "false"],
+            ["no", "false"],
+            ["0", "false"],
+        ]) {
+            expect((await runCli("toggle", value!)).output).toBe(`${expected}\n`);
+        }
+    });
+
+    it.each([
+        [["wait", "abc"], "command-argument value 'abc' is invalid for argument 'seconds'. Expected a number."],
+        [["wait", ""], "command-argument value '' is invalid for argument 'seconds'. Expected a number."],
+        [["wait", "1", "--times", "x"], "option '--times <value>' argument 'x' is invalid. Expected a number."],
+        [["pair", "a", "x", "true"], "command-argument value 'x' is invalid for argument 'pair'. Expected a number."],
+        [["toggle", "maybe"], "command-argument value 'maybe' is invalid for argument 'on'. Expected true or false."],
+    ])("rejects %p before running the command", async (args, message) => {
+        const { output, errorOutput, exitCode } = await runCli(...args);
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toBe(`error: ${message}\n`);
+        expect(output).toBe("");
+    });
+
     it("reports a failing command as a single error line with exit code 1", async () => {
         const { errorOutput, exitCode } = await runCli("fail");
         expect(exitCode).toBe(1);
