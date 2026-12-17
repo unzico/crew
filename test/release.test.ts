@@ -97,7 +97,8 @@ describe("release command", () => {
         } finally {
             rmSync(join(shellFixtureDir, "dist"), { recursive: true, force: true });
         }
-    });
+        // Compiling and packing a release takes longer than Bun's default of 5 seconds on CI runners.
+    }, 60_000);
 
     describe("install.sh", () => {
         /** Serves the release under `/release/`; `/tampered/` has wrong checksums, `/missing/` has nothing. */
