@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findProjectDir, resolveConfig } from "../src/config";
+import { findProjectDir, githubRepository, resolveConfig } from "../src/config";
 import { CrewError } from "../src/errors";
 
 let projectDir: string | undefined;
@@ -81,6 +81,42 @@ describe("resolveConfig", () => {
     it("reports a configuration file that cannot be loaded as CrewError", async () => {
         const dir = await project({ "crew.config.ts": `export default {`, "src/": "" });
         await expect(resolveConfig(dir)).rejects.toBeInstanceOf(CrewError);
+    });
+});
+
+describe("githubRepository", () => {
+    it.each([
+        "acme/tool",
+        "github:acme/tool",
+        "https://github.com/acme/tool",
+        "https://github.com/acme/tool/",
+        "git+https://github.com/acme/tool.git",
+        "git@github.com:acme/tool.git",
+        "git+ssh://git@github.com/acme/tool.git",
+        "https://www.github.com/acme/tool",
+    ])("reads %s", (url) => {
+        expect(githubRepository(url)).toBe("acme/tool");
+        expect(githubRepository({ type: "git", url })).toBe("acme/tool");
+    });
+
+    it.each([
+        undefined,
+        42,
+        {},
+        "gitlab:acme/tool",
+        "https://gitlab.com/acme/tool",
+        "https://notgithub.com/acme/tool",
+        "https://github.com/acme/tool/tree/main",
+    ])("ignores %p", (repository) => {
+        expect(githubRepository(repository)).toBeUndefined();
+    });
+
+    it("is read from package.json", async () => {
+        const dir = await project({
+            "package.json": `{ "name": "tool", "repository": "github:acme/tool" }`,
+            "src/": "",
+        });
+        expect((await resolveConfig(dir)).repository).toBe("acme/tool");
     });
 });
 

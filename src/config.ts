@@ -14,6 +14,8 @@ export type ResolvedConfig = {
     projectDir: string;
     /** Absolute path of the directory that holds the command files. */
     commandsDir: string;
+    /** The GitHub repository of the CLI as `owner/name`, from `repository` in package.json. */
+    repository?: string;
 };
 
 /** Binary names must start with a letter or digit and may contain letters, digits, `.`, `-` and `_`. */
@@ -38,8 +40,9 @@ export async function findProjectDir(dir: string): Promise<string> {
  */
 export async function resolveConfig(projectDir: string): Promise<ResolvedConfig> {
     const config = await loadConfigFile(projectDir);
+    const packageJson = await readPackageJson(projectDir);
 
-    const name = config.name ?? (await readPackageName(projectDir));
+    const name = config.name ?? packageName(packageJson.name);
     if (!name) {
         throw new CrewError(`Error: The CLI has no name. Set "name" in package.json or in ${CONFIG_FILE}.`);
     }
@@ -55,7 +58,7 @@ export async function resolveConfig(projectDir: string): Promise<ResolvedConfig>
         );
     }
 
-    return { name, projectDir, commandsDir };
+    return { name, projectDir, commandsDir, repository: githubRepository(packageJson.repository) };
 }
 
 async function loadConfigFile(projectDir: string): Promise<Config> {
@@ -85,13 +88,29 @@ async function loadConfigFile(projectDir: string): Promise<Config> {
     return config as Config;
 }
 
-/** The package name without its npm scope: `@acme/tool` becomes `tool`. */
-async function readPackageName(projectDir: string): Promise<string | undefined> {
+async function readPackageJson(projectDir: string): Promise<{ name?: unknown; repository?: unknown }> {
     const file = Bun.file(join(projectDir, "package.json"));
-    if (!(await file.exists())) return undefined;
+    return (await file.exists()) ? await file.json() : {};
+}
 
-    const { name } = (await file.json()) as { name?: unknown };
+/** The package name without its npm scope: `@acme/tool` becomes `tool`. */
+function packageName(name: unknown) {
     return typeof name === "string" ? name.replace(/^@[^/]+\//, "") : undefined;
+}
+
+/**
+ * The GitHub repository named by `repository` in package.json, as `owner/name`. It may be given as a string,
+ * such as `owner/name`, `github:owner/name` or a GitHub URL, or as an object with such a `url`.
+ */
+export function githubRepository(repository: unknown): string | undefined {
+    const url =
+        typeof repository === "object" && repository !== null && "url" in repository ? repository.url : repository;
+    if (typeof url !== "string") return undefined;
+
+    const match =
+        /^(?:github:)?([\w.-]+)\/([\w.-]+)$/.exec(url) ??
+        /(?:^|[/@.])github\.com[/:]([\w.-]+)\/([\w.-]+?)\/?$/.exec(url);
+    return match ? `${match[1]}/${match[2]!.replace(/\.git$/, "")}` : undefined;
 }
 
 async function isDirectory(path: string) {
