@@ -175,6 +175,16 @@ describe("analyzeCommandFiles", () => {
             ]);
         });
 
+        it("reads array options with their element type", () => {
+            const meta = analyze(
+                `export default function (_: string, options: { tags?: string[]; ids?: ReadonlyArray<number> }) {}`,
+            );
+            expect(meta.options).toEqual([
+                { name: "tags", type: "array", elementType: "string", description: "" },
+                { name: "ids", type: "array", elementType: "number", description: "" },
+            ]);
+        });
+
         it("accepts an optional options parameter", () => {
             const meta = analyze(`export default function (_: string, options?: { dryRun?: boolean }) {}`);
             expect(meta.options).toEqual([{ name: "dryRun", type: "boolean", description: "" }]);

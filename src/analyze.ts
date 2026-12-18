@@ -21,7 +21,10 @@ export type ArgumentMetadata = {
 /** One property of the second parameter of the command function: a command option. */
 export type OptionMetadata = {
     name: string;
-    type: ValueType;
+    /** An `"array"` option can be given repeatedly, each time with one value. */
+    type: ValueType | "array";
+    /** Element type when `type` is `"array"`. */
+    elementType?: ValueType;
     description: string;
 };
 
@@ -106,8 +109,7 @@ function readArgument(parameter: ts.Symbol, checker: ts.TypeChecker): ArgumentMe
         };
     }
     if (checker.isArrayType(type)) {
-        const [elementType] = checker.getTypeArguments(type as ts.TypeReference);
-        return { ...base, type: "array", elementType: elementType ? valueType(elementType) : "string" };
+        return { ...base, type: "array", elementType: elementType(type, checker) };
     }
     return { ...base, type: valueType(type) };
 }
@@ -115,11 +117,20 @@ function readArgument(parameter: ts.Symbol, checker: ts.TypeChecker): ArgumentMe
 function readOptions(parameter: ts.Symbol, checker: ts.TypeChecker): OptionMetadata[] {
     const type = checker.getNonNullableType(checker.getTypeOfSymbol(parameter));
 
-    return checker.getPropertiesOfType(type).map((property) => ({
-        name: property.name,
-        type: valueType(checker.getNonNullableType(checker.getTypeOfSymbol(property))),
-        description: documentation(property, checker),
-    }));
+    return checker.getPropertiesOfType(type).map((property) => {
+        const propertyType = checker.getNonNullableType(checker.getTypeOfSymbol(property));
+        const description = documentation(property, checker);
+        if (checker.isArrayType(propertyType)) {
+            return { name: property.name, type: "array", elementType: elementType(propertyType, checker), description };
+        }
+        return { name: property.name, type: valueType(propertyType), description };
+    });
+}
+
+/** The value type of the elements of an array type. */
+function elementType(arrayType: ts.Type, checker: ts.TypeChecker): ValueType {
+    const [element] = checker.getTypeArguments(arrayType as ts.TypeReference);
+    return element ? valueType(element) : "string";
 }
 
 /** Numbers and booleans are coerced; every other type is passed on as the string the user typed. */
