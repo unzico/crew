@@ -129,6 +129,13 @@ describe("run", () => {
         expect(cli.calls[0]?.args).toEqual(["a", 2, true]);
     });
 
+    it("collects repeated array options into a list of their element type", async () => {
+        const cli = greetCli({ options: [{ name: "ids", type: "array", elementType: "number", description: "" }] });
+        await cli.invoke("greet", "--ids", "1", "--ids", "2");
+        await cli.invoke("greet");
+        expect(cli.calls.map((call) => call.options)).toEqual([{ ids: [1, 2] }, {}]);
+    });
+
     it("coerces number options and accepts kebab-case flags", async () => {
         const cli = greetCli({ options: [{ name: "maxCount", type: "number", description: "" }] });
         await cli.invoke("greet", "--max-count", "3");

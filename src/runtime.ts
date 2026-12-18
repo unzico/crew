@@ -56,10 +56,7 @@ function configureFunction(command: Command, action: FunctionAction, loaders: Mo
     command.addArgument(createArgument(action.argument));
 
     for (const option of action.options) {
-        const commanderOption = new Option(optionSyntax(option), option.description);
-        // Boolean options are flags without a value.
-        if (option.type !== "boolean") commanderOption.argParser((value) => parseValue(value, option.type));
-        command.addOption(commanderOption);
+        command.addOption(createOption(option));
     }
 
     command.action(async (argument: unknown, options: Record<string, unknown>) => {
@@ -123,9 +120,24 @@ function createArgument(spec: ArgumentSpec | undefined) {
     return argument.argParser((value) => parseValue(value, type));
 }
 
-function optionSyntax(option: OptionSpec) {
-    const flag = `--${toKebabCase(option.name)}`;
-    return option.type === "boolean" ? flag : `${flag} <value>`;
+/**
+ * An option, parsed into its declared type. Boolean options are flags without a value; array options
+ * are given once per value, so `--tag a --tag b` becomes `["a", "b"]`.
+ */
+function createOption(spec: OptionSpec) {
+    const flag = `--${toKebabCase(spec.name)}`;
+    if (spec.type === "boolean") return new Option(flag, spec.description);
+
+    if (spec.type === "array") {
+        const description = [spec.description, "(repeatable)"].filter(Boolean).join(" ");
+        return new Option(`${flag} <value>`, description).argParser((value, previous: unknown[] = []) => [
+            ...previous,
+            parseValue(value, spec.elementType ?? "string"),
+        ]);
+    }
+
+    const type = spec.type;
+    return new Option(`${flag} <value>`, spec.description).argParser((value) => parseValue(value, type));
 }
 
 const TRUE_VALUES = ["true", "1", "on", "yes"];

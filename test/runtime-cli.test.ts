@@ -79,11 +79,24 @@ describe("generated CLI", () => {
         }
     });
 
+    it("takes array options repeatedly and marks them in the help", async () => {
+        const { output } = await runCli("tag", "x", "--tags", "a", "--ids", "1", "--tags", "b", "--ids", "2");
+        expect(JSON.parse(output)).toEqual({ name: "x", tags: ["a", "b"], ids: [1, 2] });
+
+        const help = (await runCli("tag", "--help")).output;
+        expect(help).toMatch(/--tags <value>\s+Tags to add \(repeatable\)/);
+        expect(help).toMatch(/--ids <value>\s+\(repeatable\)/);
+    });
+
     it.each([
         [["wait", "abc"], "command-argument value 'abc' is invalid for argument 'seconds'. Expected a number."],
         [["wait", ""], "command-argument value '' is invalid for argument 'seconds'. Expected a number."],
         [["wait", "1", "--times", "x"], "option '--times <value>' argument 'x' is invalid. Expected a number."],
         [["pair", "a", "x", "true"], "command-argument value 'x' is invalid for argument 'pair'. Expected a number."],
+        [
+            ["tag", "x", "--ids", "1", "--ids", "z"],
+            "option '--ids <value>' argument 'z' is invalid. Expected a number.",
+        ],
         [["toggle", "maybe"], "command-argument value 'maybe' is invalid for argument 'on'. Expected true or false."],
     ])("rejects %p before running the command", async (args, message) => {
         const { output, errorOutput, exitCode } = await runCli(...args);
