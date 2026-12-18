@@ -276,6 +276,8 @@ error: command-argument value 'soon' is invalid for argument 'seconds'. Expected
 ```
 
 Booleans are `true`, `1`, `on`, `yes` or `false`, `0`, `off`, `no`. Options of type `boolean` are flags without a value.
+Array options, such as `tags?: string[]`, take one value each time you give them: `--tags api --tags v2` passes
+`["api", "v2"]`.
 
 `src/greet.ts`:
 
