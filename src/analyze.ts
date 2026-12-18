@@ -8,6 +8,8 @@ export type ValueType = "string" | "number" | "boolean";
 /** The first parameter of the command function: the command's positional arguments. */
 export type ArgumentMetadata = {
     name: string;
+    /** The text of the parameter's `@param` tag, if it has one. */
+    description?: string;
     type: ValueType | "array" | "tuple";
     /** Element type when `type` is `"array"`. */
     elementType?: ValueType;
@@ -106,7 +108,9 @@ function readArgument(parameter: ts.Symbol, checker: ts.TypeChecker): ArgumentMe
     const isOptional = declaration !== undefined && checker.isOptionalParameter(declaration);
     const name = declaration && ts.isIdentifier(declaration.name) ? parameter.name : "args";
     const isRest = declaration?.dotDotDotToken !== undefined;
-    const base = { name, tupleTypes: [], isRequired: !isOptional, isRest };
+    // TypeScript reads `@param name - text` with the dash, which is a common way to write it.
+    const description = documentation(parameter, checker).replace(/^-\s*/, "") || undefined;
+    const base = { name, description, tupleTypes: [], isRequired: !isOptional, isRest };
 
     if (checker.isTupleType(type)) {
         return {

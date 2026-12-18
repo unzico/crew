@@ -1,3 +1,7 @@
+/**
+ * Deploys the app
+ * @param env The environment to deploy to
+ */
 export default function (
     env: "dev" | "prod",
     options: {
