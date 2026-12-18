@@ -297,6 +297,10 @@ type GreetOptions = {
     name?: string;
 };
 
+/**
+ * Greets someone
+ * @param greeting How to greet, like "Hello"
+ */
 // > my-cli greet hello --loud --name=World
 export default function (greeting: string, options: GreetOptions) {
     const name = options.name || "stranger";
@@ -342,16 +346,23 @@ my-cli db backup today.sql
 
 ### Generated Help Text
 
-`crew` automatically generates the help menu from your JSDoc comments, and from the header comments of shell scripts:
+`crew` automatically generates the help menu from your JSDoc comments, and from the header comments of shell scripts.
+The JSDoc of the function describes the command, its `@param` tag the argument, and the JSDoc of each property of the
+options the option:
 
 ```bash
 $ ./my-cli greet --help
 Usage: my-cli greet [options] <greeting>
 
+Greets someone
+
+Arguments:
+  greeting        How to greet, like "Hello"
+
 Options:
-  --loud            Shout the greeting
-  --name <value>    Name to greet
-  -h, --help        display help for command
+  --loud          Shout the greeting
+  --name <value>  Name to greet
+  -h, --help      display help for command
 ```
 
 ### Errors
