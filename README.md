@@ -259,14 +259,23 @@ command-line arguments, and the properties of the second parameter become the op
 `crew` reads both with the TypeScript type checker, so you can declare them inline, as a type alias, as an interface
 or with a type imported from another file. Arguments and options are coerced to the declared types:
 
-| Declared type              | Command line                             |
-| -------------------------- | ---------------------------------------- |
-| `string`                   | `greet Alice`                            |
-| `number`, `boolean`        | `wait 5`, `toggle true` (also `1`, `on`) |
-| `string[]`, `number[]`     | `add 1 2 3`                              |
-| `...values: number[]`      | `add 1 2 3`, each value as one argument  |
-| `[string, number]` (tuple) | `move north 3`                           |
-| optional (`name?: string`) | the argument may be left out             |
+| Declared type              | Command line                            |
+| -------------------------- | --------------------------------------- |
+| `string`                   | `greet Alice`                           |
+| `number`                   | `wait 5`, `wait 1.5`                    |
+| `boolean`                  | `toggle true` (also `1`, `on`, `yes`)   |
+| `string[]`, `number[]`     | `add 1 2 3`                             |
+| `...values: number[]`      | `add 1 2 3`, each value as one argument |
+| `[string, number]` (tuple) | `move north 3`                          |
+| optional (`name?: string`) | the argument may be left out            |
+
+A value that does not fit its type stops the CLI before the command runs, like `wait soon`:
+
+```
+error: command-argument value 'soon' is invalid for argument 'seconds'. Expected a number.
+```
+
+Booleans are `true`, `1`, `on`, `yes` or `false`, `0`, `off`, `no`. Options of type `boolean` are flags without a value.
 
 `src/greet.ts`:
 

@@ -1,4 +1,4 @@
-import { Command } from "commander";
+import { Argument, Command, InvalidArgumentError, Option } from "commander";
 import type { ValueType } from "./analyze";
 import type { ArgumentSpec, CommandManifest, FunctionAction, OptionSpec, ScriptAction } from "./manifest";
 import { toKebabCase } from "./naming";
@@ -53,20 +53,21 @@ function configureCommand(command: Command, manifest: CommandManifest, loaders: 
 }
 
 function configureFunction(command: Command, action: FunctionAction, loaders: ModuleLoaders) {
-    command.argument(argumentSyntax(action.argument));
+    command.addArgument(createArgument(action.argument));
 
     for (const option of action.options) {
-        command.option(optionSyntax(option), option.description);
+        const commanderOption = new Option(optionSyntax(option), option.description);
+        // Boolean options are flags without a value.
+        if (option.type !== "boolean") commanderOption.argParser((value) => parseValue(value, option.type));
+        command.addOption(commanderOption);
     }
 
-    command.action(async (args: string | string[] | undefined, options: Record<string, unknown>) => {
+    command.action(async (argument: unknown, options: Record<string, unknown>) => {
         const handler = (await load(loaders, action.module)).default;
         if (typeof handler !== "function") {
             throw new Error(`The default export of ${action.module} is not a function`);
         }
 
-        coerceOptions(options, action.options);
-        const argument = coerceArgument(args, action.argument);
         if (action.argument?.isRest && Array.isArray(argument)) {
             // Options would end up among the values, so a rest parameter only gets them as `this.options`.
             await handler.call({ options }, ...argument);
@@ -101,12 +102,25 @@ function load(loaders: ModuleLoaders, module: string) {
     return loader();
 }
 
-/** Lists and tuples take any number of values; a single value is required unless its parameter is optional. */
-function argumentSyntax(argument: ArgumentSpec | undefined) {
-    if (!argument || argument.type === "array" || argument.type === "tuple") {
-        return "[args...]";
+/**
+ * The positional arguments, parsed into the declared types. Lists and tuples take any number of values;
+ * a single value is required unless its parameter is optional. Without a parameter, all values are strings.
+ */
+function createArgument(spec: ArgumentSpec | undefined) {
+    if (!spec) return new Argument("[args...]");
+
+    if (spec.type === "array" || spec.type === "tuple") {
+        const types = spec.type === "array" ? undefined : spec.tupleTypes;
+        // Commander passes the values one at a time; each value's position picks its tuple element type.
+        return new Argument(`[${spec.name}...]`).argParser((value, previous: unknown[] | undefined = []) => [
+            ...previous,
+            parseValue(value, (types ? types[previous.length] : spec.elementType) ?? "string"),
+        ]);
     }
-    return argument.isRequired ? `<${argument.name}>` : `[${argument.name}]`;
+
+    const type = spec.type;
+    const argument = new Argument(spec.isRequired ? `<${spec.name}>` : `[${spec.name}]`);
+    return argument.argParser((value) => parseValue(value, type));
 }
 
 function optionSyntax(option: OptionSpec) {
@@ -114,34 +128,23 @@ function optionSyntax(option: OptionSpec) {
     return option.type === "boolean" ? flag : `${flag} <value>`;
 }
 
-function coerceArgument(args: string | string[] | undefined, argument: ArgumentSpec | undefined) {
-    if (!argument || args === undefined) return args;
+const TRUE_VALUES = ["true", "1", "on", "yes"];
+const FALSE_VALUES = ["false", "0", "off", "no"];
 
-    if (Array.isArray(args)) {
-        if (argument.type === "array") {
-            return args.map((value) => coerceValue(value, argument.elementType ?? "string"));
-        }
-        if (argument.type === "tuple") {
-            return args.map((value, i) => coerceValue(value, argument.tupleTypes[i] ?? "string"));
-        }
-        return args;
+/**
+ * Parses a value from the command line into `type`. A value that does not fit stops the CLI
+ * with commander's usage error, before the command runs.
+ */
+function parseValue(value: string, type: ValueType) {
+    if (type === "number") {
+        const number = Number(value);
+        if (value.trim() === "" || !Number.isFinite(number)) throw new InvalidArgumentError("Expected a number.");
+        return number;
     }
-
-    if (argument.type === "array" || argument.type === "tuple") return args;
-    return coerceValue(args, argument.type);
-}
-
-/** Commander already turns boolean options into booleans; only numbers need converting. */
-function coerceOptions(options: Record<string, unknown>, specs: OptionSpec[]) {
-    for (const spec of specs) {
-        if (spec.type === "number" && options[spec.name] !== undefined) {
-            options[spec.name] = Number(options[spec.name]);
-        }
+    if (type === "boolean") {
+        if (TRUE_VALUES.includes(value)) return true;
+        if (FALSE_VALUES.includes(value)) return false;
+        throw new InvalidArgumentError("Expected true or false.");
     }
-}
-
-function coerceValue(value: string, type: ValueType) {
-    if (type === "number") return Number(value);
-    if (type === "boolean") return value === "true" || value === "1" || value === "on";
     return value;
 }
