@@ -109,15 +109,17 @@ function createArgument(spec: ArgumentSpec | undefined) {
     if (spec.type === "array" || spec.type === "tuple") {
         const types = spec.type === "array" ? undefined : spec.tupleTypes;
         // Commander passes the values one at a time; each value's position picks its tuple element type.
-        return new Argument(`[${spec.name}...]`).argParser((value, previous: unknown[] | undefined = []) => [
-            ...previous,
-            parseValue(value, (types ? types[previous.length] : spec.elementType) ?? "string"),
-        ]);
+        return withChoices(new Argument(`[${spec.name}...]`), spec.choices).argParser(
+            (value, previous: unknown[] | undefined = []) => [
+                ...previous,
+                parseValue(value, (types ? types[previous.length] : spec.elementType) ?? "string", spec.choices),
+            ],
+        );
     }
 
     const type = spec.type;
-    const argument = new Argument(spec.isRequired ? `<${spec.name}>` : `[${spec.name}]`);
-    return argument.argParser((value) => parseValue(value, type));
+    const argument = withChoices(new Argument(spec.isRequired ? `<${spec.name}>` : `[${spec.name}]`), spec.choices);
+    return argument.argParser((value) => parseValue(value, type, spec.choices));
 }
 
 /**
@@ -130,24 +132,38 @@ function createOption(spec: OptionSpec) {
 
     if (spec.type === "array") {
         const description = [spec.description, "(repeatable)"].filter(Boolean).join(" ");
-        return new Option(`${flag} <value>`, description).argParser((value, previous: unknown[] = []) => [
+        const option = withChoices(new Option(`${flag} <value>`, description), spec.choices);
+        return option.argParser((value, previous: unknown[] = []) => [
             ...previous,
-            parseValue(value, spec.elementType ?? "string"),
+            parseValue(value, spec.elementType ?? "string", spec.choices),
         ]);
     }
 
     const type = spec.type;
-    return new Option(`${flag} <value>`, spec.description).argParser((value) => parseValue(value, type));
+    const option = withChoices(new Option(`${flag} <value>`, spec.description), spec.choices);
+    return option.argParser((value) => parseValue(value, type, spec.choices));
+}
+
+/**
+ * Lets commander list the allowed values in the help. Its own check is replaced by the parser set afterwards,
+ * which checks them in `parseValue`.
+ */
+function withChoices<T extends Argument | Option>(target: T, choices: string[] | undefined): T {
+    if (choices) target.choices(choices);
+    return target;
 }
 
 const TRUE_VALUES = ["true", "1", "on", "yes"];
 const FALSE_VALUES = ["false", "0", "off", "no"];
 
 /**
- * Parses a value from the command line into `type`. A value that does not fit stops the CLI
- * with commander's usage error, before the command runs.
+ * Parses a value from the command line into `type`, allowing only `choices` if given. A value that does not
+ * fit stops the CLI with commander's usage error, before the command runs.
  */
-function parseValue(value: string, type: ValueType) {
+function parseValue(value: string, type: ValueType, choices?: string[]) {
+    if (choices && !choices.includes(value)) {
+        throw new InvalidArgumentError(`Allowed choices are ${choices.join(", ")}.`);
+    }
     if (type === "number") {
         const number = Number(value);
         if (value.trim() === "" || !Number.isFinite(number)) throw new InvalidArgumentError("Expected a number.");

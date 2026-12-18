@@ -88,6 +88,15 @@ describe("generated CLI", () => {
         expect(help).toMatch(/--ids <value>\s+\(repeatable\)/);
     });
 
+    it("takes literal unions as choices and lists them in the help", async () => {
+        const { output } = await runCli("deploy", "prod", "--region", "eu", "--level", "2");
+        expect(JSON.parse(output)).toEqual({ env: "prod", region: "eu", level: 2 });
+
+        const help = (await runCli("deploy", "--help")).output;
+        expect(help).toContain('--region <value>  Where to deploy (choices: "eu", "us")');
+        expect(help).toContain('--level <value>   (choices: "1", "2")');
+    });
+
     it.each([
         [["wait", "abc"], "command-argument value 'abc' is invalid for argument 'seconds'. Expected a number."],
         [["wait", ""], "command-argument value '' is invalid for argument 'seconds'. Expected a number."],
@@ -96,6 +105,14 @@ describe("generated CLI", () => {
         [
             ["tag", "x", "--ids", "1", "--ids", "z"],
             "option '--ids <value>' argument 'z' is invalid. Expected a number.",
+        ],
+        [
+            ["deploy", "staging"],
+            "command-argument value 'staging' is invalid for argument 'env'. Allowed choices are dev, prod.",
+        ],
+        [
+            ["deploy", "dev", "--level", "3"],
+            "option '--level <value>' argument '3' is invalid. Allowed choices are 1, 2.",
         ],
         [["toggle", "maybe"], "command-argument value 'maybe' is invalid for argument 'on'. Expected true or false."],
     ])("rejects %p before running the command", async (args, message) => {

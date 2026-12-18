@@ -13,6 +13,8 @@ export type ArgumentMetadata = {
     elementType?: ValueType;
     /** Element types when `type` is `"tuple"`. */
     tupleTypes: ValueType[];
+    /** The only values allowed: those of a literal type or a union of literals; for arrays, those of each element. */
+    choices?: string[];
     isRequired: boolean;
     /** Whether it is a rest parameter (`...values`), which receives each value as an argument of its own. */
     isRest: boolean;
@@ -25,8 +27,13 @@ export type OptionMetadata = {
     type: ValueType | "array";
     /** Element type when `type` is `"array"`. */
     elementType?: ValueType;
+    /** The only values allowed: those of a literal type or a union of literals; for arrays, those of each element. */
+    choices?: string[];
     description: string;
 };
+
+/** How crew reads a single value: its type, and the only values allowed, if any. */
+type ValueSpec = { type: ValueType; choices?: string[] };
 
 /** What crew reads from the default export of a command file. */
 export type CommandMetadata = {
@@ -105,13 +112,14 @@ function readArgument(parameter: ts.Symbol, checker: ts.TypeChecker): ArgumentMe
         return {
             ...base,
             type: "tuple",
-            tupleTypes: checker.getTypeArguments(type as ts.TypeReference).map(valueType),
+            tupleTypes: checker.getTypeArguments(type as ts.TypeReference).map((element) => readValue(element).type),
         };
     }
     if (checker.isArrayType(type)) {
-        return { ...base, type: "array", elementType: elementType(type, checker) };
+        const element = readElement(type, checker);
+        return { ...base, type: "array", elementType: element.type, choices: element.choices };
     }
-    return { ...base, type: valueType(type) };
+    return { ...base, ...readValue(type) };
 }
 
 function readOptions(parameter: ts.Symbol, checker: ts.TypeChecker): OptionMetadata[] {
@@ -121,16 +129,35 @@ function readOptions(parameter: ts.Symbol, checker: ts.TypeChecker): OptionMetad
         const propertyType = checker.getNonNullableType(checker.getTypeOfSymbol(property));
         const description = documentation(property, checker);
         if (checker.isArrayType(propertyType)) {
-            return { name: property.name, type: "array", elementType: elementType(propertyType, checker), description };
+            const element = readElement(propertyType, checker);
+            return {
+                name: property.name,
+                type: "array",
+                elementType: element.type,
+                choices: element.choices,
+                description,
+            };
         }
-        return { name: property.name, type: valueType(propertyType), description };
+        return { name: property.name, ...readValue(propertyType), description };
     });
 }
 
-/** The value type of the elements of an array type. */
-function elementType(arrayType: ts.Type, checker: ts.TypeChecker): ValueType {
+/** How crew reads each element of an array type. */
+function readElement(arrayType: ts.Type, checker: ts.TypeChecker): ValueSpec {
     const [element] = checker.getTypeArguments(arrayType as ts.TypeReference);
-    return element ? valueType(element) : "string";
+    return element ? readValue(element) : { type: "string" };
+}
+
+/** A literal type, or a union of literals of one kind, such as `"dev" | "prod"`, only allows its own values. */
+function readValue(type: ts.Type): ValueSpec {
+    const members = type.isUnion() ? type.types : [type];
+    if (members.every((member) => member.isStringLiteral())) {
+        return { type: "string", choices: members.map((member) => member.value) };
+    }
+    if (members.every((member) => member.isNumberLiteral())) {
+        return { type: "number", choices: members.map((member) => String(member.value)) };
+    }
+    return { type: valueType(type) };
 }
 
 /** Numbers and booleans are coerced; every other type is passed on as the string the user typed. */

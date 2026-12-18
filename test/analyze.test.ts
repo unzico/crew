@@ -60,8 +60,6 @@ describe("analyzeCommandFiles", () => {
             ["string", "string"],
             ["number", "number"],
             ["boolean", "boolean"],
-            ['"dev" | "prod"', "string"],
-            ["42", "number"],
         ])("reads %s as %s", (tsType, expected) => {
             const meta = analyze(`export default function (value: ${tsType}) {}`);
             expect(meta.argument).toEqual({
@@ -71,6 +69,31 @@ describe("analyzeCommandFiles", () => {
                 isRequired: true,
                 isRest: false,
             });
+        });
+
+        it("reads literal types and their unions as choices", () => {
+            const argument = (declaration: string) => analyze(`export default function (${declaration}) {}`).argument;
+
+            expect(argument(`env: "dev" | "prod"`)).toMatchObject({ type: "string", choices: ["dev", "prod"] });
+            expect(argument(`level: 1 | 2 | 3`)).toMatchObject({ type: "number", choices: ["1", "2", "3"] });
+            expect(argument(`answer: 42`)).toMatchObject({ type: "number", choices: ["42"] });
+            expect(argument(`envs: ("dev" | "prod")[]`)).toMatchObject({
+                type: "array",
+                elementType: "string",
+                choices: ["dev", "prod"],
+            });
+
+            const meta = analyze(`
+                enum Mode { Fast = "fast", Slow = "slow" }
+                export default function (mode: Mode) {}
+            `);
+            expect(meta.argument).toMatchObject({ type: "string", choices: ["fast", "slow"] });
+        });
+
+        it("reads mixed unions as strings without choices", () => {
+            const meta = analyze(`export default function (value: "auto" | 42) {}`);
+            expect(meta.argument?.type).toBe("string");
+            expect(meta.argument?.choices).toBeUndefined();
         });
 
         it("marks optional arguments and arguments with defaults as not required", () => {
@@ -182,6 +205,16 @@ describe("analyzeCommandFiles", () => {
             expect(meta.options).toEqual([
                 { name: "tags", type: "array", elementType: "string", description: "" },
                 { name: "ids", type: "array", elementType: "number", description: "" },
+            ]);
+        });
+
+        it("reads literal unions as choices", () => {
+            const meta = analyze(
+                `export default function (_: string, options: { env?: "dev" | "prod"; levels?: (1 | 2)[] }) {}`,
+            );
+            expect(meta.options).toEqual([
+                { name: "env", type: "string", choices: ["dev", "prod"], description: "" },
+                { name: "levels", type: "array", elementType: "number", choices: ["1", "2"], description: "" },
             ]);
         });
 
