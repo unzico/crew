@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 const CREW_CLI_PATH = join(import.meta.dir, "../dist/cli.js");
 
+/** Each test starts from a fresh project and an empty home directory, so a failing test leaves the others alone. */
 describe("crew install", () => {
     let tempDir: string;
     let home: string;
@@ -36,7 +37,7 @@ describe("crew install", () => {
             `export default function (name: string) { console.log("${greeting}, " + name + " in " + process.cwd()); }`,
         );
 
-    beforeAll(async () => {
+    beforeEach(async () => {
         tempDir = await realpath(await mkdtemp(join(tmpdir(), "crew-install-")));
         home = join(tempDir, "home");
         projectDir = join(tempDir, "project");
@@ -48,7 +49,7 @@ describe("crew install", () => {
         await Bun.write(join(callerDir, ".keep"), "");
     });
 
-    afterAll(async () => {
+    afterEach(async () => {
         await rm(tempDir, { recursive: true, force: true });
     });
 
@@ -61,6 +62,7 @@ describe("crew install", () => {
     });
 
     it("installs a binary that runs in the caller's working directory", async () => {
+        expect((await crew("install")).exitCode).toBe(0);
         expect(await exec([target, "greet", "Ada"], callerDir)).toMatchObject({
             exitCode: 0,
             output: `Hello, Ada in ${callerDir}\n`,
@@ -68,22 +70,25 @@ describe("crew install", () => {
     });
 
     it("replaces the installed binary with the current source", async () => {
+        expect((await crew("install")).exitCode).toBe(0);
         await writeGreeting("Hi");
         expect((await crew("install")).exitCode).toBe(0);
         expect((await exec([target, "greet", "Ada"], callerDir)).output).toBe(`Hi, Ada in ${callerDir}\n`);
     });
 
     it("tells installed binaries and linked launchers apart", async () => {
+        expect((await crew("install")).exitCode).toBe(0);
         expect((await crew("unlink")).errorOutput).toContain(`${target} is installed, not linked.`);
 
         expect((await crew("link")).exitCode).toBe(0);
         expect((await crew("uninstall")).errorOutput).toContain(`${target} is linked, not installed.`);
 
         expect((await crew("install")).exitCode).toBe(0);
-        expect((await exec([target, "greet", "Ada"], callerDir)).output).toBe(`Hi, Ada in ${callerDir}\n`);
+        expect((await exec([target, "greet", "Ada"], callerDir)).output).toBe(`Hello, Ada in ${callerDir}\n`);
     });
 
     it("removes the binary with crew uninstall", async () => {
+        expect((await crew("install")).exitCode).toBe(0);
         expect(await crew("uninstall")).toMatchObject({ exitCode: 0, output: "Uninstalled hello-cli\n" });
         expect(existsSync(target)).toBe(false);
         expect(await crew("uninstall")).toMatchObject({ exitCode: 0, output: "hello-cli is not installed.\n" });
