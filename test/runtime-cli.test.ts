@@ -95,6 +95,7 @@ describe("generated CLI", () => {
         const help = (await runCli("deploy", "--help")).output;
         expect(help).toContain('--region <value>  Where to deploy (choices: "eu", "us")');
         expect(help).toContain('--level <value>   (choices: "1", "2")');
+        expect(help).toMatch(/Arguments:\n  env +The environment to deploy to \(choices: "dev", "prod"\)\n/);
     });
 
     it.each([

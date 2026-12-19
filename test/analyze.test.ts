@@ -71,6 +71,21 @@ describe("analyzeCommandFiles", () => {
             });
         });
 
+        it("reads its description from @param", () => {
+            const description = (code: string) => analyze(code).argument?.description;
+
+            expect(description(`/** @param name Who to\n *   greet */ export default function (name: string) {}`)).toBe(
+                "Who to greet",
+            );
+            expect(description(`/** @param name - Who to greet */ export default (name: string) => {};`)).toBe(
+                "Who to greet",
+            );
+            expect(description(`/** @param values Numbers */ export default function (...values: number[]) {}`)).toBe(
+                "Numbers",
+            );
+            expect(description(`/** Greets. */ export default function (name: string) {}`)).toBeUndefined();
+        });
+
         it("reads literal types and their unions as choices", () => {
             const argument = (declaration: string) => analyze(`export default function (${declaration}) {}`).argument;
 

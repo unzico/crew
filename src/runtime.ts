@@ -109,7 +109,7 @@ function createArgument(spec: ArgumentSpec | undefined) {
     if (spec.type === "array" || spec.type === "tuple") {
         const types = spec.type === "array" ? undefined : spec.tupleTypes;
         // Commander passes the values one at a time; each value's position picks its tuple element type.
-        return withChoices(new Argument(`[${spec.name}...]`), spec.choices).argParser(
+        return withChoices(new Argument(`[${spec.name}...]`, spec.description), spec.choices).argParser(
             (value, previous: unknown[] | undefined = []) => [
                 ...previous,
                 parseValue(value, (types ? types[previous.length] : spec.elementType) ?? "string", spec.choices),
@@ -118,7 +118,10 @@ function createArgument(spec: ArgumentSpec | undefined) {
     }
 
     const type = spec.type;
-    const argument = withChoices(new Argument(spec.isRequired ? `<${spec.name}>` : `[${spec.name}]`), spec.choices);
+    const argument = withChoices(
+        new Argument(spec.isRequired ? `<${spec.name}>` : `[${spec.name}]`, spec.description),
+        spec.choices,
+    );
     return argument.argParser((value) => parseValue(value, type, spec.choices));
 }
 
