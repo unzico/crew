@@ -39,6 +39,13 @@ describe("generated CLI", () => {
         if (existsSync(TEST_CLI_BIN)) unlinkSync(TEST_CLI_BIN);
     });
 
+    it("prints the version from package.json with --version", async () => {
+        const { output, exitCode } = await runCli("--version");
+        expect(exitCode).toBe(0);
+        expect(output).toBe("1.2.3\n");
+        expect((await runCli("--help")).output).toMatch(/--version +output the version number/);
+    });
+
     it("shows descriptions containing quotes and backslashes", async () => {
         const { output, exitCode } = await runCli("quoted", "--help");
         expect(exitCode).toBe(0);

@@ -3,6 +3,7 @@ import type { ResolvedConfig } from "./config";
 import { discoverCommandFiles, isShellScript } from "./discover";
 import { CrewError } from "./errors";
 import { createManifest, type AnalyzedFile, type CommandManifest } from "./manifest";
+import { toKebabCase } from "./naming";
 import { readScriptDescription } from "./script";
 
 /** Everything needed to run a CLI: its command tree, and where the module of each command lives. */
@@ -41,5 +42,21 @@ export async function readCliSource(config: ResolvedConfig): Promise<CliSource> 
         ),
     );
 
+    if (config.version) {
+        assertNoVersionOption(manifest);
+        manifest.version = config.version;
+    }
+
     return { manifest, modules };
+}
+
+/** Once the CLI has a version, `--version` prints it, so the root command must not declare such an option itself. */
+function assertNoVersionOption(root: CommandManifest) {
+    const { action } = root;
+    if (action?.kind === "function" && action.options.some((option) => toKebabCase(option.name) === "version")) {
+        throw new CrewError(
+            `Error: ${action.module} declares an option --version, but crew adds --version to print the version ` +
+                `from package.json.\nRename the option.`,
+        );
+    }
 }

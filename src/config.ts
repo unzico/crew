@@ -16,6 +16,8 @@ export type ResolvedConfig = {
     commandsDir: string;
     /** The GitHub repository of the CLI as `owner/name`, from `repository` in package.json. */
     repository?: string;
+    /** The version of the CLI, from `version` in package.json. */
+    version?: string;
 };
 
 /** Binary names must start with a letter or digit and may contain letters, digits, `.`, `-` and `_`. */
@@ -58,7 +60,13 @@ export async function resolveConfig(projectDir: string): Promise<ResolvedConfig>
         );
     }
 
-    return { name, projectDir, commandsDir, repository: githubRepository(packageJson.repository) };
+    return {
+        name,
+        projectDir,
+        commandsDir,
+        repository: githubRepository(packageJson.repository),
+        version: typeof packageJson.version === "string" ? packageJson.version : undefined,
+    };
 }
 
 async function loadConfigFile(projectDir: string): Promise<Config> {
@@ -88,7 +96,9 @@ async function loadConfigFile(projectDir: string): Promise<Config> {
     return config as Config;
 }
 
-async function readPackageJson(projectDir: string): Promise<{ name?: unknown; repository?: unknown }> {
+async function readPackageJson(
+    projectDir: string,
+): Promise<{ name?: unknown; repository?: unknown; version?: unknown }> {
     const file = Bun.file(join(projectDir, "package.json"));
     return (await file.exists()) ? await file.json() : {};
 }

@@ -365,6 +365,9 @@ Options:
   -h, --help      display help for command
 ```
 
+If `package.json` has a `version`, `crew` builds it into the CLI, and `my-cli --version` prints it. The top-level
+command can then not declare an option `version` of its own.
+
 ### Errors
 
 If a command throws, the CLI prints the error message and exits with code `1`:
