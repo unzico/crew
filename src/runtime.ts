@@ -30,6 +30,7 @@ export async function main(manifest: CommandManifest, loaders: ModuleLoaders, ar
 export async function run(manifest: CommandManifest, loaders: ModuleLoaders, argv: string[] = process.argv) {
     const program = new Command();
     program.name(manifest.name);
+    if (manifest.version) program.version(manifest.version, "--version");
     configureCommand(program, manifest, loaders);
     await program.parseAsync(argv);
 }

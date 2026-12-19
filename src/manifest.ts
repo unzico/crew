@@ -31,6 +31,8 @@ export type ScriptAction = {
 /** A command and its subcommands. Plain data, so it can be embedded in the generated entry as JSON. */
 export type CommandManifest = {
     name: string;
+    /** The version that `--version` prints. Only the root command has one. */
+    version?: string;
     description?: string;
     /** Missing for commands that only group subcommands, such as directories without `index.ts`. */
     action?: CommandAction;

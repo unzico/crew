@@ -28,6 +28,16 @@ describe("resolveConfig", () => {
         expect(await resolveConfig(dir)).toEqual({ name: "my-cli", projectDir: dir, commandsDir: join(dir, "src") });
     });
 
+    it("reads the version from package.json", async () => {
+        const dir = await project({ "package.json": `{ "name": "tool", "version": "1.2.3" }`, "src/": "" });
+        expect((await resolveConfig(dir)).version).toBe("1.2.3");
+    });
+
+    it("ignores a version that is no string", async () => {
+        const dir = await project({ "package.json": `{ "name": "tool", "version": 2 }`, "src/": "" });
+        expect((await resolveConfig(dir)).version).toBeUndefined();
+    });
+
     it("drops the npm scope from the package name", async () => {
         const dir = await project({ "package.json": `{ "name": "@acme/tool" }`, "src/": "" });
         expect((await resolveConfig(dir)).name).toBe("tool");

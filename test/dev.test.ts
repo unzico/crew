@@ -97,3 +97,39 @@ describe("crew dev", () => {
         expect(errorOutput).toContain("is defined twice");
     });
 });
+
+describe("--version in crew dev", () => {
+    const projects: string[] = [];
+
+    async function project(packageJson: object, files: Record<string, string>) {
+        const dir = await mkdtemp(join(tmpdir(), "crew-version-"));
+        projects.push(dir);
+        await Bun.write(join(dir, "package.json"), JSON.stringify(packageJson));
+        for (const [path, content] of Object.entries(files)) await Bun.write(join(dir, "src", path), content);
+        return dir;
+    }
+
+    afterAll(async () => {
+        for (const dir of projects) await rm(dir, { recursive: true, force: true });
+    });
+
+    it("is unknown when package.json has no version", async () => {
+        const dir = await project({ name: "hello-cli" }, { "hello.ts": "export default function () {}" });
+        const { exitCode, errorOutput } = await crewDev(dir, "--version");
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toBe("error: unknown option '--version'\n");
+    });
+
+    it("stops when the CLI itself declares an option --version", async () => {
+        const dir = await project(
+            { name: "hello-cli", version: "1.0.0" },
+            { "index.ts": "export default function (_: string, options: { version?: boolean }) {}" },
+        );
+        const { exitCode, errorOutput } = await crewDev(dir, "--version");
+        expect(exitCode).toBe(1);
+        expect(errorOutput).toBe(
+            "Error: index.ts declares an option --version, but crew adds --version to print the version from " +
+                "package.json.\nRename the option.\n",
+        );
+    });
+});
